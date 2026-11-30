@@ -21,15 +21,15 @@ ArticleAid consists of:
    - **Project name:** `article-aid` (or your preferred name)
    - **Production branch:** `main`
    - **Framework preset:** `Vite` (or `None`)
-   - **Root directory (Path):** `frontend`
+   - **Root directory (under Build configuration → Path):** `frontend` *(Important: without this, Cloudflare looks for `package.json` at the repo root and fails with `ENOENT`)*
    - **Build command:** `npm run build`
    - **Build output directory:** `dist`
+   *(Alternative if you leave Root directory blank: set Build command to `cd frontend && npm install && npm run build` and Build output directory to `frontend/dist`.)*
 4. Expand **Environment variables (advanced)** and add:
    - `NODE_VERSION` = `20`
    - `VITE_API_URL` = `https://your-backend-url.com/api` *(see Step 3 below for your backend URL)*
 5. Click **Save and Deploy**.
-   - Cloudflare Pages will build `frontend/` and deploy it to `https://article-aid.pages.dev`.
-   - `frontend/public/_redirects` (`/* /index.html 200`) is already included so all React Router pages (`/topics`, `/projects/new`, `/journals`, etc.) work on direct refresh.
+   - Cloudflare will build `frontend/` and deploy it to your `*.workers.dev` or `*.pages.dev` URL (with SPA routing handled automatically).
 
 ---
 
