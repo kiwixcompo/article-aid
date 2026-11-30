@@ -399,6 +399,30 @@ def auto_research_topic(
 
 
 # ---------------------------------------------------------------------------
+# Characteristics of a Great Research Topic (FINER + Anti-Pattern Guardrails)
+# ---------------------------------------------------------------------------
+
+GREAT_TOPIC_CRITERIA = """
+WHAT A GREAT RESEARCH TOPIC MUST HAVE (FINER + Scholarly Structure):
+1. Clarity & Bounded Scope: Explicitly specifies the phenomenon/intervention, target population/domain, and measurable context (neither too broad nor trivially narrow).
+2. Literature Gap / Original Contribution: Targets an unresolved contradiction, empirical blind spot, or practical limitation in recent peer-reviewed literature.
+3. Feasibility (F): Uses accessible data, realistic instrumentation/methods, and reproducible evaluation metrics.
+4. Interesting & Timely (I): Engages current scholarly discourse and real-world practitioner needs.
+5. Novelty (N): Refines, challenges, or translates an existing paradigm into an underexplored setting—never "reinventing the wheel".
+6. Ethical & Methodological Soundness (E): Respects privacy, participant safety, objectivity, and testable hypotheses.
+7. Relevance & Impact (R): Produces actionable theoretical, clinical, technical, policy, or community value.
+
+WHAT A GREAT RESEARCH TOPIC MUST NOT HAVE (Anti-Patterns to Reject):
+1. Overly Broad / Unbounded Scope (e.g., "The Impact of AI on Society").
+2. Purely Descriptive / "Book Report" Framing (e.g., "What is Blockchain?" without analytical variables or evaluation).
+3. Inaccessible / Proprietary Data Requirements or non-falsifiable claims.
+4. Subjective Bias, Moral Preachiness, or Clickbait Hype ("Unveiling", "Revolutionizing", "Why X is Ruining Y").
+5. Already Exhausted / Saturated Angles with zero fresh variables, population, or methodology.
+6. Zero Scholarly Anchor (pure fad lacking peer-reviewed theoretical or empirical grounding).
+"""
+
+
+# ---------------------------------------------------------------------------
 # Keyword-Driven Researchable Title Generator
 # ---------------------------------------------------------------------------
 
@@ -416,6 +440,20 @@ TOPIC_TYPE_CONFIGS = {
             "Cost-Effective / Scalable Community Solution",
             "Practitioner Protocol / Clinical or Industrial Workflow Implementation",
             "Open-Source Framework / Public Benefit Technology"
+        ],
+    },
+    "gap_driven": {
+        "label": "Literature Gap & Limitation Resolution",
+        "guidance": (
+            "Focus explicitly on addressing documented methodological limitations, dataset biases, generalizability gaps, "
+            "conflicting findings, or deployment bottlenecks identified in recent peer-reviewed literature."
+        ),
+        "archetypes": [
+            "Limitation-Resolving Architecture",
+            "Cross-Domain Generalizability Study",
+            "Conflicting-Evidence Reconciliation",
+            "Low-Resource / Edge-Case Validation",
+            "Methodological Bias Mitigation Study"
         ],
     },
     "empirical": {
@@ -447,31 +485,59 @@ TOPIC_TYPE_CONFIGS = {
         ],
     },
     "comparative": {
-        "label": "Comparative Benchmark & Systematic Review",
+        "label": "Comparative Benchmark & Evaluation",
         "guidance": (
-            "Focus on rigorous comparative benchmarking, systematic cross-examination of existing approaches, "
-            "meta-analyses, or evidence synthesis."
+            "Focus on rigorous head-to-head comparative benchmarking, multi-dataset cross-examination of existing approaches, "
+            "ablation studies, and trade-off analyses."
         ),
         "archetypes": [
             "Comprehensive Benchmark",
             "Systematic Comparative Analysis",
             "Multi-Dataset Evaluation",
             "State-of-the-Art Cross-Examination",
-            "Empirical Meta-Synthesis"
+            "Trade-Off & Ablation Study"
+        ],
+    },
+    "systematic_review": {
+        "label": "Systematic Review & Meta-Analysis",
+        "guidance": (
+            "Focus on PRISMA-aligned systematic literature reviews, scoping reviews, quantitative meta-analyses, "
+            "and structured research agendas that synthesize fragmented evidence."
+        ),
+        "archetypes": [
+            "PRISMA Systematic Literature Review",
+            "Quantitative Meta-Analysis",
+            "Scoping Review & Taxonomy",
+            "Evidence Gap Map & Future Agenda",
+            "Umbrella Review of Clinical/Technical Outcomes"
+        ],
+    },
+    "policy_ethics": {
+        "label": "Policy, Governance & Ethical Impact",
+        "guidance": (
+            "Focus on regulatory frameworks, algorithmic fairness, privacy governance, socioeconomic equity, "
+            "institutional adoption barriers, and evidence-based policy recommendations."
+        ),
+        "archetypes": [
+            "Regulatory & Governance Framework",
+            "Algorithmic Fairness & Equity Audit",
+            "Privacy & Compliance Assessment",
+            "Socioeconomic Adoption Barrier Study",
+            "Evidence-Based Policy Evaluation"
         ],
     },
     "all": {
         "label": "Diverse Scholarly Blend",
         "guidance": (
-            "Provide a balanced mix of methodological innovation, empirical investigation, applied real-world solutions, "
-            "comparative benchmarks, and theoretical frameworks."
+            "Provide a balanced mix of gap-driven innovation, empirical investigation, applied real-world solutions, "
+            "comparative benchmarks, and systematic synthesis."
         ),
         "archetypes": [
             "Applied Real-World Solution & Deployment",
-            "Empirical Field Investigation",
+            "Gap-Resolving Empirical Investigation",
             "Methodological / Algorithmic Innovation",
             "Comparative Benchmark Evaluation",
-            "Theoretical Synthesis & Framework"
+            "Systematic Review & Policy Synthesis"
         ],
     },
 }
@@ -526,18 +592,25 @@ Directive: {topic_cfg["guidance"]}
 Recent scholarly literature themes in this domain:
 {context_str}
 
-Generate 5 distinct, rigorous, highly-publishable academic journal article titles tailored to this topic category.
+{GREAT_TOPIC_CRITERIA}
+
+Generate 5 distinct, rigorous, highly-publishable academic journal article titles tailored to this topic category that strictly satisfy EVERY "MUST HAVE" criterion and avoid EVERY "MUST NOT HAVE" anti-pattern above.
 Archetypes to cover:
 {archetypes_formatted}
 
 Strict requirements:
 - Tone: Mature, scholarly, precise. Avoid clickbait, hype, or generic AI buzzwords ("Unveiling", "Delving", "A Deep Dive", "Revolutionizing").
+- Specificity: Each title must name concrete variables, methodology/intervention, and bounded domain/population so it is neither too broad nor purely descriptive.
 - The titles must be concrete, realistic, and explicitly researchable using open scholarly databases (OpenAlex, Semantic Scholar, arXiv).
 - If the category is Applied & Practical Solutions, each title MUST clearly describe a tangible system, framework, tool, intervention, or methodology designed to solve actual operational challenges and deliver measurable benefits to people or institutions in the focused area.
 - Provide:
   - "title": Full formal academic article title.
   - "archetype": The specific archetype/style.
   - "benefit_summary": 1-2 sentences clearly articulating who benefits from this solution/study, what problem it solves in practice, and its academic contribution.
+  - "novelty_gap": 1 sentence identifying the specific literature gap or unanswered question it resolves.
+  - "feasibility_note": 1 sentence confirming accessible data/methods and realistic execution (FINER Feasible & Ethical).
+  - "avoided_pitfalls": Short phrase explaining how it avoids broad/descriptive/saturated traps.
+  - "quality_checks": Array of 3-4 short verified traits (e.g. ["Bounded Scope", "Novel Gap", "FINER Feasible", "Testable"]).
   - "is_applied_solution": Boolean indicating whether it directly produces an applied, usable real-world solution.
 
 Respond in strictly valid JSON format with a list of 5 objects:
@@ -546,6 +619,10 @@ Respond in strictly valid JSON format with a list of 5 objects:
     "title": "Exact Full Academic Article Title",
     "archetype": "Applied System Architecture | Empirical Evaluation | etc.",
     "benefit_summary": "Practical benefit, target users/communities, and scholarly gap resolved.",
+    "novelty_gap": "Specific literature gap or limitation addressed.",
+    "feasibility_note": "Accessible datasets, reproducible methods, and ethical soundness.",
+    "avoided_pitfalls": "Avoids broad scope and purely descriptive framing by specifying X.",
+    "quality_checks": ["Bounded Scope", "Novel Gap", "FINER Feasible", "Testable"],
     "is_applied_solution": true
   }}
 ]
@@ -571,6 +648,8 @@ Do not include any conversational preamble or markdown code block fences outside
                     item["benefit_summary"] = item["research_angle"]
                 if "is_applied_solution" not in item:
                     item["is_applied_solution"] = (topic_type == "applied_solution")
+                if not isinstance(item.get("quality_checks"), list):
+                    item["quality_checks"] = ["Bounded Scope", "Novel Gap", "FINER Feasible"]
             return data
     except Exception:
         pass
@@ -646,3 +725,263 @@ Do not include any conversational preamble or markdown code block fences outside
             "is_applied_solution": False,
         },
     ]
+
+
+def build_topics_from_literature_gaps(
+    keywords_str: str,
+    year_from: Optional[int] = None,
+    limit: int = 12,
+    topic_type: str = "gap_driven",
+    target_focus: str = "",
+    provider_name: str = "groq",
+    model_name: str = "llama3-8b-8192",
+) -> dict[str, Any]:
+    """
+    1. Source recent peer-reviewed articles using the provided keywords.
+    2. Extract concrete research gaps & methodological limitations from their abstracts.
+    3. Build rigorous, FINER-compliant research topics directly around those gaps.
+    """
+    import json
+    from datetime import datetime
+    from services.llm_service import PROVIDER_REGISTRY
+
+    raw_keywords = [k.strip() for k in keywords_str.split(",") if k.strip()]
+    if not raw_keywords:
+        return {
+            "keywords": [],
+            "year_from": year_from,
+            "articles": [],
+            "extracted_gaps": [],
+            "topics": [],
+        }
+
+    current_year = datetime.now().year
+    effective_year_from = year_from if year_from is not None else (current_year - 3)
+    search_query = " ".join(raw_keywords[:4])
+    if target_focus and target_focus.strip():
+        search_query = f"{search_query} {target_focus.strip()}"
+
+    # Step 1: Source recent articles from OpenAlex, Semantic Scholar, and arXiv
+    collected: list[dict[str, Any]] = []
+    per_source = max(6, min(limit, 15))
+    for fn in (search_openalex, search_semantic_scholar, search_arxiv):
+        try:
+            res = fn(search_query, limit=per_source, year_from=effective_year_from, year_to=current_year)
+            for item in res:
+                if isinstance(item, dict) and "error" not in item and item.get("title"):
+                    collected.append(item)
+        except Exception:
+            continue
+
+    # Deduplicate by DOI / normalized title and prioritize papers with substantive abstracts
+    seen_dois: set[str] = set()
+    seen_titles: set[str] = set()
+    articles: list[dict[str, Any]] = []
+    for p in collected:
+        doi = (p.get("doi") or "").lower().strip()
+        norm_title = re.sub(r"\W+", "", (p.get("title") or "").lower())
+        if not norm_title or norm_title in seen_titles:
+            continue
+        if doi and doi in seen_dois:
+            continue
+        if doi:
+            seen_dois.add(doi)
+        seen_titles.add(norm_title)
+        if not p.get("url") and doi:
+            p["url"] = f"https://doi.org/{doi}"
+        articles.append(p)
+
+    # Sort so articles with abstracts & recent years / citations appear first
+    articles.sort(
+        key=lambda a: (
+            1 if (a.get("abstract") and len(a.get("abstract", "")) > 80) else 0,
+            a.get("year") or 0,
+            a.get("citation_count") or 0,
+        ),
+        reverse=True,
+    )
+    selected_articles = articles[:limit]
+
+    # Build numbered evidence block for the LLM
+    paper_blocks = []
+    for idx, p in enumerate(selected_articles, start=1):
+        authors = ", ".join((p.get("authors") or [])[:2])
+        if len(p.get("authors") or []) > 2:
+            authors += " et al."
+        abstract_txt = (p.get("abstract") or "").strip()
+        if len(abstract_txt) > 700:
+            abstract_txt = abstract_txt[:700] + "..."
+        paper_blocks.append(
+            f"[{idx}] \"{p.get('title')}\" ({authors or 'Unknown'}, {p.get('year') or 'n.d.'}, {p.get('journal') or p.get('source', 'Academic')})\n"
+            f"    Abstract: {abstract_txt or 'No abstract available — infer scope from title and venue.'}"
+        )
+
+    articles_context = "\n\n".join(paper_blocks) if paper_blocks else "No recent articles retrieved."
+    topic_cfg = TOPIC_TYPE_CONFIGS.get(topic_type, TOPIC_TYPE_CONFIGS["gap_driven"])
+    focus_clause = f"\nTarget Focus Area / Beneficiaries: {target_focus.strip()}" if target_focus and target_focus.strip() else ""
+
+    prompt = f"""You are a Senior Principal Investigator conducting a rapid literature gap analysis on recent publications.
+
+Research Keywords: {", ".join(raw_keywords)}{focus_clause}
+Topic Category Focus: {topic_cfg["label"]} — {topic_cfg["guidance"]}
+
+Sourced Recent Articles ({effective_year_from}–{current_year}):
+{articles_context}
+
+{GREAT_TOPIC_CRITERIA}
+
+Task:
+1. Analyze the sourced recent articles above and extract 4 to 6 concrete **Research Gaps & Limitations** (e.g., dataset/population limits, single-site evaluation, computational bottlenecks, lack of real-world deployment, unresolved contradictions, missing longitudinal outcomes). Cite the exact bracketed article numbers (e.g., "[1]", "[2], [4]") that demonstrate each gap.
+2. Build 5 publication-ready **Research Topics** directly anchored on solving or investigating those extracted gaps. Every topic MUST satisfy the FINER & Scholarly Must-Haves and avoid all Anti-Patterns above.
+
+Respond in strictly valid JSON with this exact schema:
+{{
+  "extracted_gaps": [
+    {{
+      "gap_id": "G1",
+      "gap_title": "Concise gap name (4-8 words)",
+      "limitation_detail": "1-2 sentences describing what recent studies lack or failed to validate.",
+      "evidence_papers": "[1], [3]",
+      "severity": "High | Medium"
+    }}
+  ],
+  "topics": [
+    {{
+      "title": "Exact formal academic article title",
+      "archetype": "Limitation-Resolving Architecture | Cross-Domain Validation | etc.",
+      "addressed_gap": "G1 — concise statement of which gap/limitation this topic directly solves",
+      "benefit_summary": "1-2 sentences explaining the scholarly and practical contribution.",
+      "novelty_gap": "How it extends beyond the cited recent articles.",
+      "feasibility_note": "Realistic data, methods, and ethical execution.",
+      "avoided_pitfalls": "How it avoids overly broad, descriptive, or saturated traps.",
+      "quality_checks": ["Gap-Grounded", "Bounded Scope", "FINER Feasible", "Novel Contribution"],
+      "is_applied_solution": false
+    }}
+  ]
+}}
+Do not include markdown code fences or commentary outside the JSON. Return valid JSON only.
+"""
+
+    extracted_gaps: list[dict[str, Any]] = []
+    topics: list[dict[str, Any]] = []
+
+    provider_cls = PROVIDER_REGISTRY.get(provider_name) or PROVIDER_REGISTRY.get("groq")
+    if provider_cls is not None and selected_articles:
+        try:
+            provider = provider_cls()
+            raw_resp = provider.generate(prompt=prompt, model=model_name, stream=False)
+            clean_json = re.sub(r"^```(?:json)?\s*", "", raw_resp.strip(), flags=re.MULTILINE)
+            clean_json = re.sub(r"```\s*$", "", clean_json.strip(), flags=re.MULTILINE).strip()
+            parsed = json.loads(clean_json)
+            if isinstance(parsed, dict):
+                extracted_gaps = [
+                    g for g in (parsed.get("extracted_gaps") or []) if isinstance(g, dict) and g.get("gap_title")
+                ]
+                topics = [
+                    t for t in (parsed.get("topics") or []) if isinstance(t, dict) and t.get("title")
+                ]
+        except Exception:
+            pass
+
+    # Deterministic heuristic fallback if LLM unavailable or failed
+    if not extracted_gaps or not topics:
+        kw_head = raw_keywords[0].title()
+        kw_tail = raw_keywords[1].title() if len(raw_keywords) > 1 else "Applied Settings"
+        focus_str = f" in {target_focus.strip()}" if target_focus and target_focus.strip() else ""
+        ref_slice = ", ".join(f"[{i}]" for i in range(1, min(4, len(selected_articles) + 1))) or "[1]"
+
+        if not extracted_gaps:
+            extracted_gaps = [
+                {
+                    "gap_id": "G1",
+                    "gap_title": f"Limited Cross-Context Generalizability in {kw_head}",
+                    "limitation_detail": (
+                        f"Recent studies on {kw_head} rely heavily on constrained benchmarks or single-cohort samples, "
+                        f"leaving real-world generalizability{focus_str} underexplored."
+                    ),
+                    "evidence_papers": ref_slice,
+                    "severity": "High",
+                },
+                {
+                    "gap_id": "G2",
+                    "gap_title": f"Lack of Longitudinal & Operational Deployment Evaluation",
+                    "limitation_detail": (
+                        f"Current literature emphasizes short-term retrospective accuracy over sustained field reliability, "
+                        f"workflow integration, and cost-benefit trade-offs."
+                    ),
+                    "evidence_papers": ref_slice,
+                    "severity": "High",
+                },
+                {
+                    "gap_id": "G3",
+                    "gap_title": f"Underexplored Integration of {kw_head} with {kw_tail}",
+                    "limitation_detail": (
+                        f"Existing approaches treat {kw_head} in isolation without systematically benchmarking trade-offs against {kw_tail}."
+                    ),
+                    "evidence_papers": ref_slice,
+                    "severity": "Medium",
+                },
+            ]
+
+        if not topics:
+            topics = [
+                {
+                    "title": f"Cross-Context Validation of {kw_head} Frameworks{focus_str}: Addressing Generalizability Gaps in Recent Literature",
+                    "archetype": "Cross-Domain Generalizability Study",
+                    "addressed_gap": f"G1 — {extracted_gaps[0]['gap_title']}",
+                    "benefit_summary": f"Evaluates {kw_head} across diverse real-world cohorts{focus_str} to overcome single-dataset bias.",
+                    "novelty_gap": "Directly tests external validity where recent studies used narrow samples.",
+                    "feasibility_note": "Uses open multi-site datasets and standardized validation metrics.",
+                    "avoided_pitfalls": "Avoids broad framing by specifying multi-context external validation.",
+                    "quality_checks": ["Gap-Grounded", "Bounded Scope", "FINER Feasible", "Novel Contribution"],
+                    "is_applied_solution": topic_type == "applied_solution",
+                },
+                {
+                    "title": f"Longitudinal Field Deployment and Workflow Efficacy of {kw_head} Systems{focus_str}",
+                    "archetype": "Longitudinal Field Evaluation",
+                    "addressed_gap": f"G2 — {extracted_gaps[min(1, len(extracted_gaps)-1)]['gap_title']}",
+                    "benefit_summary": f"Measures sustained real-world reliability, adoption friction, and operational ROI of {kw_head}.",
+                    "novelty_gap": "Moves beyond one-off lab benchmarks to longitudinal operational metrics.",
+                    "feasibility_note": "Executable via structured pilot deployment and practitioner usability metrics.",
+                    "avoided_pitfalls": "Avoids purely descriptive reporting through measurable operational KPIs.",
+                    "quality_checks": ["Gap-Grounded", "Testable Metrics", "FINER Feasible", "Practical Impact"],
+                    "is_applied_solution": True,
+                },
+                {
+                    "title": f"Comparative Trade-Off Analysis of {kw_head} and {kw_tail}{focus_str}: A Multi-Metric Empirical Benchmark",
+                    "archetype": "Comparative Benchmark",
+                    "addressed_gap": f"G3 — {extracted_gaps[min(2, len(extracted_gaps)-1)]['gap_title']}",
+                    "benefit_summary": f"Provides head-to-head evidence on accuracy, latency, and equity trade-offs between {kw_head} and {kw_tail}.",
+                    "novelty_gap": "Reconciles fragmented comparisons across recent publications.",
+                    "feasibility_note": "Reproducible on public benchmark datasets with open evaluation scripts.",
+                    "avoided_pitfalls": "Avoids saturated general surveys by conducting controlled ablation benchmarks.",
+                    "quality_checks": ["Gap-Grounded", "Reproducible", "Bounded Scope", "Methodological Rigor"],
+                    "is_applied_solution": False,
+                },
+            ]
+
+    return {
+        "keywords": raw_keywords,
+        "year_from": effective_year_from,
+        "year_to": current_year,
+        "topic_type": topic_type,
+        "articles_count": len(selected_articles),
+        "articles": [
+            {
+                "index": idx,
+                "title": p.get("title"),
+                "authors": p.get("authors") or [],
+                "year": p.get("year"),
+                "journal": p.get("journal") or p.get("source"),
+                "doi": p.get("doi"),
+                "url": p.get("url"),
+                "citation_count": p.get("citation_count", 0),
+                "abstract": p.get("abstract") or "",
+                "source": p.get("source"),
+            }
+            for idx, p in enumerate(selected_articles, start=1)
+        ],
+        "extracted_gaps": extracted_gaps,
+        "topics": topics,
+    }
+

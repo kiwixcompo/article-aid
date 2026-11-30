@@ -125,3 +125,50 @@ def test_suggest_keywords_endpoint(client):
     assert data["seed_keyword"] == "federated learning"
     assert len(data["keywords"]) == 1
     assert data["keywords"][0]["keyword"] == "differential privacy"
+
+
+def test_topic_categories_and_gap_topics_endpoint(client):
+    from services import research_service
+
+    # Verify new scholarly categories exist
+    for cat in ("applied_solution", "gap_driven", "empirical", "methodological", "comparative", "systematic_review", "policy_ethics", "all"):
+        assert cat in research_service.TOPIC_TYPE_CONFIGS
+
+    sample_papers = [
+        {
+            "title": "Federated Learning in Rural Clinics: Pilot Evaluation",
+            "authors": ["Ada Lovelace", "Alan Turing"],
+            "year": 2025,
+            "journal": "Journal of Medical AI",
+            "abstract": "We evaluated federated learning across two clinics. Limitations include small sample size and high edge latency.",
+            "doi": "10.1000/test-fl-2025",
+            "url": "https://doi.org/10.1000/test-fl-2025",
+            "citation_count": 12,
+            "source": "openalex",
+        }
+    ]
+
+    with (
+        patch("services.research_service.search_openalex", return_value=sample_papers),
+        patch("services.research_service.search_semantic_scholar", return_value=[]),
+        patch("services.research_service.search_arxiv", return_value=[]),
+    ):
+        res = client.post(
+            "/api/research/gap-topics",
+            json={
+                "keywords": "federated learning, rural clinics",
+                "year_from": 2024,
+                "limit": 8,
+                "topic_type": "gap_driven",
+                "provider": "nonexistent_fallback_test",
+            },
+        )
+
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["articles_count"] == 1
+    assert len(payload["extracted_gaps"]) >= 1
+    assert len(payload["topics"]) >= 1
+    assert "addressed_gap" in payload["topics"][0]
+    assert "quality_checks" in payload["topics"][0]
+

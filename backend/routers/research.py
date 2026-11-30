@@ -86,6 +86,16 @@ class TrendIdeasRequest(BaseModel):
     model: str = "llama3-8b-8192"
 
 
+class GapTopicsRequest(BaseModel):
+    keywords: str
+    year_from: Optional[int] = None
+    limit: int = 12
+    topic_type: str = "gap_driven"
+    target_focus: str = ""
+    provider: str = "groq"
+    model: str = "llama3-8b-8192"
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -116,6 +126,30 @@ async def suggest_titles(req: SuggestTitlesRequest):
         "count": len(titles),
         "suggestions": titles,
     }
+
+
+@router.post("/gap-topics")
+async def build_gap_topics(req: GapTopicsRequest):
+    """
+    1. Source recent peer-reviewed articles using the inserted keywords.
+    2. Extract concrete research gaps & methodological limitations from their abstracts.
+    3. Build FINER-compliant research topics directly around those extracted gaps.
+    """
+    raw_kw = [k.strip() for k in req.keywords.split(",") if k.strip()]
+    if not raw_kw:
+        raise HTTPException(status_code=422, detail="At least one keyword is required.")
+
+    result = await run_in_threadpool(
+        research_service.build_topics_from_literature_gaps,
+        keywords_str=req.keywords,
+        year_from=req.year_from,
+        limit=req.limit,
+        topic_type=req.topic_type or "gap_driven",
+        target_focus=req.target_focus or "",
+        provider_name=req.provider,
+        model_name=req.model,
+    )
+    return result
 
 
 @router.post("/suggest-keywords")

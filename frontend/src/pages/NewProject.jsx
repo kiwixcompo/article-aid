@@ -27,6 +27,10 @@ import {
   BookmarkCheck,
   TrendingUp,
   Globe,
+  AlertTriangle,
+  ShieldCheck,
+  FileSearch,
+  Scale,
 } from 'lucide-react';
 import { createProject } from '../api/projects';
 import { lookupJournal } from '../api/journal';
@@ -35,6 +39,7 @@ import {
   suggestKeywords,
   getGoogleTrends,
   getTrendResearchIdeas,
+  buildGapTopics,
 } from '../api/research';
 import { saveTopic, updateSavedTopic } from '../api/topics';
 import ProviderSelector from '../components/ProviderSelector';
@@ -100,6 +105,15 @@ export default function NewProject() {
   const [loadingTrendIdeas, setLoadingTrendIdeas] = useState(false);
   const [trendIdeas, setTrendIdeas] = useState([]);
   const [trendsError, setTrendsError] = useState('');
+
+  // Great Topic Criteria & Literature Gap-to-Topic State
+  const [showTopicCriteria, setShowTopicCriteria] = useState(false);
+  const [gapYearFrom, setGapYearFrom] = useState(String(new Date().getFullYear() - 3));
+  const [gapPaperLimit, setGapPaperLimit] = useState(12);
+  const [buildingGapTopics, setBuildingGapTopics] = useState(false);
+  const [gapTopicsResult, setGapTopicsResult] = useState(null);
+  const [gapTopicsError, setGapTopicsError] = useState('');
+  const [showGapArticles, setShowGapArticles] = useState(false);
 
   // Pre-fill from Saved Topics if navigated with state
   useEffect(() => {
@@ -325,6 +339,33 @@ export default function NewProject() {
       setSavedTitlesMap((prev) => ({ ...prev, [cleanTitle]: true }));
     } catch {
       // ignore
+    }
+  };
+
+  const handleBuildGapTopics = async () => {
+    if (!keywordInput.trim()) {
+      setGapTopicsError('Enter at least one keyword above to source recent articles and extract research gaps.');
+      return;
+    }
+    setGapTopicsError('');
+    setBuildingGapTopics(true);
+    try {
+      const res = await buildGapTopics(
+        keywordInput.trim(),
+        gapYearFrom,
+        gapPaperLimit,
+        topicType === 'all' ? 'gap_driven' : topicType,
+        targetFocus.trim(),
+        llm.provider,
+        llm.model
+      );
+      setGapTopicsResult(res.data);
+    } catch (err) {
+      setGapTopicsError(
+        'Failed to source recent articles and extract gaps: ' + (err?.response?.data?.detail || err.message)
+      );
+    } finally {
+      setBuildingGapTopics(false);
     }
   };
 
@@ -634,10 +675,48 @@ export default function NewProject() {
             </p>
 
             {/* Topic Type Selector Tabs / Radio Cards */}
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-gray-700 flex items-center gap-1">
-                <span>Select Research / Topic Type:</span>
-              </label>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-gray-700 flex items-center gap-1">
+                  <span>Select Research / Topic Category:</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowTopicCriteria((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-700 hover:text-indigo-900 bg-white/80 border border-indigo-200 px-2.5 py-1 rounded-full transition"
+                >
+                  <ShieldCheck size={12} />
+                  {showTopicCriteria ? 'Hide Topic Quality Criteria' : 'What Makes a Great Topic? (FINER)'}
+                </button>
+              </div>
+
+              {showTopicCriteria && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white border border-indigo-200 rounded-xl p-3.5 text-[11px] shadow-xs">
+                  <div className="space-y-1">
+                    <p className="font-bold text-emerald-800 flex items-center gap-1">
+                      <CheckCircle2 size={12} /> What a Great Topic MUST Have (FINER)
+                    </p>
+                    <ul className="list-disc pl-4 text-gray-600 space-y-0.5">
+                      <li><strong>Bounded Scope & Clarity:</strong> Clear variables, domain/population, and measurable outcome.</li>
+                      <li><strong>Literature Gap & Novelty:</strong> Resolves an unanswered question or limitation in recent papers.</li>
+                      <li><strong>Feasible & Ethical:</strong> Accessible data, realistic methodology, and objective rigor.</li>
+                      <li><strong>Relevant Impact:</strong> Advances theory, clinical/field practice, or policy.</li>
+                    </ul>
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-bold text-rose-800 flex items-center gap-1">
+                      <AlertTriangle size={12} /> What It MUST NOT Have
+                    </p>
+                    <ul className="list-disc pl-4 text-gray-600 space-y-0.5">
+                      <li><strong>Overly Broad Framing:</strong> e.g., "Impact of AI on Education".</li>
+                      <li><strong>Purely Descriptive ("Book Report"):</strong> Summarizing definitions without analysis.</li>
+                      <li><strong>Inaccessible / Non-Testable Claims:</strong> Proprietary data or unmeasurable hypotheses.</li>
+                      <li><strong>Saturated / Clickbait / Bias:</strong> Exhausted angles or hype ("Revolutionizing").</li>
+                    </ul>
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                 {/* Applied Practical Solution */}
                 <button
@@ -661,6 +740,25 @@ export default function NewProject() {
                       <CheckCircle2 size={11} /> Selected for Practical Impact
                     </span>
                   )}
+                </button>
+
+                {/* Literature Gap & Limitation Resolution */}
+                <button
+                  type="button"
+                  onClick={() => setTopicType('gap_driven')}
+                  className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
+                    topicType === 'gap_driven'
+                      ? 'bg-amber-50 border-amber-400 text-amber-950 ring-2 ring-amber-500/20'
+                      : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-amber-800">
+                    <FileSearch size={14} className="text-amber-600 shrink-0" />
+                    <span>Gap & Limitation Resolution</span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-snug">
+                    Directly solves methodological limitations, dataset biases, and blind spots in recent studies.
+                  </p>
                 </button>
 
                 {/* Empirical & Experimental */}
@@ -716,7 +814,45 @@ export default function NewProject() {
                     <span>Comparative Benchmark</span>
                   </div>
                   <p className="text-[11px] text-gray-600 mt-1 leading-snug">
-                    Comprehensive cross-evaluation, multi-dataset benchmarks, and systematic syntheses.
+                    Head-to-head cross-evaluation, multi-dataset benchmarks, and ablation studies.
+                  </p>
+                </button>
+
+                {/* Systematic Review & Meta-Analysis */}
+                <button
+                  type="button"
+                  onClick={() => setTopicType('systematic_review')}
+                  className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
+                    topicType === 'systematic_review'
+                      ? 'bg-indigo-50 border-indigo-400 text-indigo-950 ring-2 ring-indigo-500/20'
+                      : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-indigo-800">
+                    <BookOpen size={14} className="text-indigo-600 shrink-0" />
+                    <span>Systematic Review & Meta</span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-snug">
+                    PRISMA systematic reviews, quantitative meta-analyses, and evidence gap maps.
+                  </p>
+                </button>
+
+                {/* Policy, Governance & Ethical Impact */}
+                <button
+                  type="button"
+                  onClick={() => setTopicType('policy_ethics')}
+                  className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
+                    topicType === 'policy_ethics'
+                      ? 'bg-indigo-50 border-indigo-400 text-indigo-950 ring-2 ring-indigo-500/20'
+                      : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-indigo-800">
+                    <Scale size={14} className="text-indigo-600 shrink-0" />
+                    <span>Policy, Governance & Ethics</span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-snug">
+                    Regulatory frameworks, algorithmic fairness audits, privacy compliance, and adoption barriers.
                   </p>
                 </button>
 
@@ -735,7 +871,7 @@ export default function NewProject() {
                     <span>Diverse Scholarly Blend</span>
                   </div>
                   <p className="text-[11px] text-gray-600 mt-1 leading-snug">
-                    A balanced selection covering applied solutions, empirical benchmarks, theory, and novel architectures.
+                    A balanced mix across applied solutions, gap-driven studies, empirical benchmarks, and systematic reviews.
                   </p>
                 </button>
               </div>
@@ -902,6 +1038,33 @@ export default function NewProject() {
                         </p>
                       )}
 
+                      {item.novelty_gap && (
+                        <p className="text-[11px] text-amber-900 bg-amber-50/70 border border-amber-100 rounded-lg px-2.5 py-1">
+                          <span className="font-semibold">Gap Addressed: </span>
+                          {item.novelty_gap}
+                        </p>
+                      )}
+
+                      {item.feasibility_note && (
+                        <p className="text-[11px] text-gray-600">
+                          <span className="font-medium text-gray-700">FINER Feasibility: </span>
+                          {item.feasibility_note}
+                        </p>
+                      )}
+
+                      {Array.isArray(item.quality_checks) && item.quality_checks.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pt-0.5">
+                          {item.quality_checks.map((qc, qIdx) => (
+                            <span
+                              key={qIdx}
+                              className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium"
+                            >
+                              ✓ {qc}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
                       <div className="flex items-center justify-between pt-1">
                         <span
                           className={`text-[10px] font-medium px-2 py-0.5 rounded flex items-center gap-1 ${
@@ -958,6 +1121,244 @@ export default function NewProject() {
                             Select & Research Now
                           </button>
                         </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* RECENT LITERATURE GAP-TO-TOPIC BUILDER */}
+      <div className="bg-gradient-to-br from-amber-50/60 via-white to-orange-50/30 border border-amber-200 rounded-2xl p-5 shadow-sm space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <FileSearch size={17} />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-gray-900">
+                Recent Literature Gap-to-Topic Builder
+              </h2>
+              <p className="text-xs text-gray-500">
+                Source recent articles for your keywords, extract their limitations &amp; gaps, and build FINER-compliant topics around them.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={gapYearFrom}
+              onChange={(e) => setGapYearFrom(e.target.value)}
+              className="px-2.5 py-1.5 text-xs border border-amber-200 rounded-lg bg-white text-gray-700 focus:outline-none"
+              title="Minimum publication year"
+            >
+              <option value={String(new Date().getFullYear() - 1)}>Since {new Date().getFullYear() - 1}</option>
+              <option value={String(new Date().getFullYear() - 2)}>Since {new Date().getFullYear() - 2}</option>
+              <option value={String(new Date().getFullYear() - 3)}>Since {new Date().getFullYear() - 3}</option>
+              <option value={String(new Date().getFullYear() - 5)}>Since {new Date().getFullYear() - 5}</option>
+            </select>
+            <select
+              value={gapPaperLimit}
+              onChange={(e) => setGapPaperLimit(Number(e.target.value))}
+              className="px-2.5 py-1.5 text-xs border border-amber-200 rounded-lg bg-white text-gray-700 focus:outline-none"
+              title="Max recent articles to analyze"
+            >
+              <option value={8}>8 Articles</option>
+              <option value={12}>12 Articles</option>
+              <option value={15}>15 Articles</option>
+            </select>
+            <button
+              type="button"
+              onClick={handleBuildGapTopics}
+              disabled={buildingGapTopics}
+              className="inline-flex items-center gap-1.5 bg-amber-700 hover:bg-amber-600 disabled:opacity-60 text-white text-xs font-medium px-4 py-1.5 rounded-lg shadow-xs transition"
+            >
+              {buildingGapTopics ? (
+                <Loader2 size={13} className="animate-spin" />
+              ) : (
+                <FileSearch size={13} />
+              )}
+              Source Recent Articles &amp; Extract Gaps
+            </button>
+          </div>
+        </div>
+
+        {gapTopicsError && <p className="text-xs text-red-500">{gapTopicsError}</p>}
+
+        {gapTopicsResult && (
+          <div className="space-y-4 pt-2 border-t border-amber-100">
+            {/* Sourced Articles Toggle */}
+            <div className="bg-white border border-amber-100 rounded-xl p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-gray-800">
+                  Sourced Recent Articles ({gapTopicsResult.articles?.length || 0} works, {gapTopicsResult.year_from}–{gapTopicsResult.year_to})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowGapArticles((v) => !v)}
+                  className="text-[11px] font-medium text-amber-800 hover:underline flex items-center gap-1"
+                >
+                  {showGapArticles ? 'Hide Articles' : 'Inspect Sourced Articles'}
+                  {showGapArticles ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                </button>
+              </div>
+              {showGapArticles && (
+                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  {(gapTopicsResult.articles || []).map((a) => (
+                    <div key={a.index} className="text-[11px] border-t border-gray-100 pt-2 space-y-0.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-semibold text-gray-900">
+                          [{a.index}] {a.title} ({a.year || 'n.d.'})
+                        </span>
+                        {a.url && (
+                          <a
+                            href={a.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="shrink-0 text-indigo-600 hover:underline inline-flex items-center gap-0.5"
+                          >
+                            Link <ExternalLink size={10} />
+                          </a>
+                        )}
+                      </div>
+                      <p className="text-gray-500">
+                        {(a.authors || []).slice(0, 2).join(', ')} {a.journal ? `• ${a.journal}` : ''} • Citations: {a.citation_count || 0}
+                      </p>
+                      {a.abstract && <p className="text-gray-600 line-clamp-2">{a.abstract}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Extracted Gaps & Limitations */}
+            {gapTopicsResult.extracted_gaps?.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-gray-800">
+                  Extracted Gaps &amp; Limitations ({gapTopicsResult.extracted_gaps.length}):
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {gapTopicsResult.extracted_gaps.map((gap, gIdx) => (
+                    <div
+                      key={gIdx}
+                      className="bg-white border border-amber-200 rounded-xl p-3 space-y-1 shadow-xs"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-bold text-amber-950">
+                          {gap.gap_id ? `${gap.gap_id}: ` : ''}{gap.gap_title}
+                        </span>
+                        {gap.severity && (
+                          <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                            {gap.severity}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-gray-600 leading-snug">{gap.limitation_detail}</p>
+                      {gap.evidence_papers && (
+                        <p className="text-[10px] text-amber-800 font-medium">
+                          Observed in sourced articles: {gap.evidence_papers}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Topics Built Around Gaps */}
+            {gapTopicsResult.topics?.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-gray-800">
+                  Topics Built Around Extracted Gaps ({gapTopicsResult.topics.length}):
+                </p>
+                <div className="grid gap-2.5">
+                  {gapTopicsResult.topics.map((t, tIdx) => (
+                    <div
+                      key={tIdx}
+                      className="bg-white border border-amber-200 rounded-xl p-3.5 space-y-1.5 shadow-sm"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <h4 className="text-xs font-semibold text-gray-900 leading-snug">
+                          "{t.title}"
+                        </h4>
+                        <span className="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                          {t.archetype || 'Gap-Driven Study'}
+                        </span>
+                      </div>
+                      {t.addressed_gap && (
+                        <p className="text-[11px] text-amber-900 bg-amber-50/70 border border-amber-100 rounded-lg px-2.5 py-1">
+                          <span className="font-semibold">Addresses Gap: </span>
+                          {t.addressed_gap}
+                        </p>
+                      )}
+                      {t.benefit_summary && (
+                        <p className="text-[11px] text-gray-600">{t.benefit_summary}</p>
+                      )}
+                      {t.feasibility_note && (
+                        <p className="text-[11px] text-gray-500">
+                          <span className="font-medium text-gray-700">Feasibility &amp; Rigor: </span>
+                          {t.feasibility_note}
+                        </p>
+                      )}
+                      {Array.isArray(t.quality_checks) && t.quality_checks.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {t.quality_checks.map((qc, qIdx) => (
+                            <span
+                              key={qIdx}
+                              className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium"
+                            >
+                              ✓ {qc}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex items-center justify-end gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleBookmarkTopic({
+                              title: t.title,
+                              archetype: t.archetype || 'Gap-Driven Study',
+                              benefit_summary: `${t.addressed_gap ? `Gap: ${t.addressed_gap}. ` : ''}${t.benefit_summary || ''}`,
+                              trend_source: 'literature_gaps',
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 text-[11px] px-2.5 py-1 rounded-lg font-medium transition ${
+                            savedTitlesMap[t.title]
+                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                              : 'text-gray-600 hover:text-amber-700 hover:bg-amber-50'
+                          }`}
+                        >
+                          {savedTitlesMap[t.title] ? (
+                            <>
+                              <BookmarkCheck size={12} />
+                              Saved
+                            </>
+                          ) : (
+                            <>
+                              <Bookmark size={12} />
+                              Save Topic
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSuggestedTitle(t.title, false)}
+                          className="text-[11px] text-gray-600 hover:text-indigo-600 px-2 py-1 font-medium transition"
+                        >
+                          Use as Title
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSelectSuggestedTitle(t.title, true)}
+                          className="flex items-center gap-1 bg-amber-700 hover:bg-amber-600 text-white text-[11px] px-3 py-1 rounded-lg font-medium shadow-sm transition"
+                        >
+                          <Sparkles size={11} />
+                          Select &amp; Research Now
+                        </button>
                       </div>
                     </div>
                   ))}

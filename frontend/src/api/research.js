@@ -107,3 +107,22 @@ export const getTrendResearchIdeas = (
     limit,
   });
 
+export const buildGapTopics = (
+  keywords,
+  yearFrom = null,
+  limit = 12,
+  topicType = 'gap_driven',
+  targetFocus = '',
+  provider = 'groq',
+  model = 'llama3-8b-8192'
+) =>
+  client.post('/research/gap-topics', {
+    keywords,
+    year_from: yearFrom ? parseInt(yearFrom, 10) : null,
+    limit,
+    topic_type: topicType,
+    target_focus: targetFocus,
+    provider,
+    model,
+  });
+
