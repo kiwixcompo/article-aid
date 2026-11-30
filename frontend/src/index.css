@@ -1,0 +1,88 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #FAF8F4;
+    color: #1C1B18;
+  }
+}
+
+.font-editorial {
+  font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+}
+
+.font-mono-code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Archival editorial surface & hairline tokens */
+.paper-sheet {
+  background-color: #FFFFFF;
+  border: 1px solid #E6E2D8;
+  box-shadow: 0 1px 2px rgba(28, 27, 24, 0.04);
+}
+
+/* TipTap editor styles tuned for comfortable scholarly reading & composing */
+.tiptap-editor .ProseMirror {
+  @apply outline-none min-h-[280px] p-4 leading-[1.75] text-[15px] text-[#1C1B18];
+  font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+}
+
+.tiptap-editor .ProseMirror p {
+  @apply mb-3.5;
+}
+
+.tiptap-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  @apply text-stone-400 pointer-events-none float-left h-0 italic;
+}
+
+.tiptap-editor .ProseMirror h1 { @apply text-2xl font-semibold mb-3 font-editorial; }
+.tiptap-editor .ProseMirror h2 { @apply text-xl font-semibold mb-2.5 font-editorial; }
+.tiptap-editor .ProseMirror h3 { @apply text-lg font-medium mb-2 font-editorial; }
+.tiptap-editor .ProseMirror ul { @apply list-disc pl-6 mb-3; }
+.tiptap-editor .ProseMirror ol { @apply list-decimal pl-6 mb-3; }
+.tiptap-editor .ProseMirror blockquote { @apply border-l-2 border-[#7A1F2B]/40 pl-4 italic text-stone-700; }
+.tiptap-editor .ProseMirror strong { @apply font-semibold; }
+.tiptap-editor .ProseMirror em { @apply italic; }
+.tiptap-editor .ProseMirror table {
+  @apply w-full border-collapse my-4 text-sm;
+}
+.tiptap-editor .ProseMirror th,
+.tiptap-editor .ProseMirror td {
+  @apply border border-[#D8D3C8] px-3 py-1.5 text-left align-top;
+}
+.tiptap-editor .ProseMirror th {
+  @apply bg-[#F7F4EC] font-semibold text-[#1C1B18];
+}
+
+@keyframes kiwixProgressShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.kiwix-progress-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.kiwix-progress-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: kiwixProgressShimmer 1.35s ease-in-out infinite;
+}
