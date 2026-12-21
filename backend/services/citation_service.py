@@ -270,6 +270,7 @@ def verify_inline_citations(text: str, references: list[dict[str, Any]]) -> dict
         return {
             "total_inline_citations": 0,
             "matched_count": 0,
+            "matched_reference_ids": [],
             "ungrounded_citations": [],
             "uncited_references": [r.get("doi") or r.get("raw_text") for r in references],
             "is_grounded": True,
@@ -350,6 +351,7 @@ def verify_inline_citations(text: str, references: list[dict[str, Any]]) -> dict
     return {
         "total_inline_citations": total_inline,
         "matched_count": len(matched_refs),
+        "matched_reference_ids": [r.get("id") for r in matched_refs if r.get("id") is not None],
         "ungrounded_citations": ungrounded_markers,
         "uncited_count": len(uncited_refs),
         "uncited_references": uncited_refs,

@@ -722,20 +722,23 @@ export default function SectionEditor({
   };
 
   return (
-    <div className="flex flex-col h-full gap-3">
-      {/* Header bar */}
-      <div className="flex flex-wrap items-center justify-between border-b border-gray-100 pb-3 gap-3">
-        <div>
+    <div className="flex flex-col h-full gap-3 w-full min-w-0">
+      {/* Header bar: Stacked layout guarantees full-width heading & non-overlapping controls */}
+      <div className="flex flex-col gap-3 border-b border-[#EFECE4] pb-3.5 w-full min-w-0">
+        <div className="w-full min-w-0">
           {projectTitle && (
-            <div className="flex items-center gap-1.5 text-xs text-gray-500 mb-1">
-              <span className="font-medium text-gray-600 truncate max-w-md" title={`Manuscript: ${projectTitle}`}>
+            <div className="flex items-start gap-1.5 text-xs text-gray-500 mb-1 min-w-0">
+              <span
+                className="font-medium text-[#545149] break-words leading-snug line-clamp-2"
+                title={`Manuscript: ${projectTitle}`}
+              >
                 {projectTitle}
               </span>
               {onEditProjectTitle && (
                 <button
                   type="button"
                   onClick={onEditProjectTitle}
-                  className="p-0.5 text-gray-400 hover:text-indigo-600 transition"
+                  className="p-0.5 text-gray-400 hover:text-indigo-600 transition shrink-0 mt-0.5"
                   title="Edit manuscript title"
                 >
                   <Edit2 size={11} />
@@ -743,39 +746,41 @@ export default function SectionEditor({
               )}
             </div>
           )}
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-gray-900">{section?.name}</h2>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h2 className="font-editorial text-xl sm:text-2xl font-bold text-[#1C1B18] leading-snug break-words">
+              {section?.name}
+            </h2>
             {isCommitted ? (
-              <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold px-2 py-0.5 rounded-full">
-                <BookmarkCheck size={11} />
-                In Full Content
+              <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
+                <BookmarkCheck size={11} className="shrink-0" />
+                <span>In Full Content</span>
               </span>
             ) : (
-              <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
                 Drafting in progress
               </span>
             )}
           </div>
-          <p className="text-xs text-gray-400 mt-0.5">
+          <p className="text-xs text-gray-500 mt-1 leading-relaxed break-words">
             Pre-2016 human scholarly voice &middot; background ZeroGPT check runs automatically when writing
           </p>
         </div>
 
         {/* Word count & action controls */}
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2 w-full min-w-0">
           <WordCountBadge count={currentSectionWords} limit={targetLimit} />
 
           {/* Background Human-Verification Status Pill */}
           {bgVerifyState && (bgVerifyState.status === 'queued' || bgVerifyState.status === 'checking') && (
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-full">
-              <Loader2 size={11} className="animate-spin text-indigo-600" />
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
+              <Loader2 size={11} className="animate-spin text-indigo-600 shrink-0" />
               <span>Verifying Human Style...</span>
             </span>
           )}
           {bgVerifyState?.status === 'done' && (
             bgVerifyState.verified ? (
               <span
-                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${
                   (bgVerifyState.aiPercent ?? 100) <= 5
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : (bgVerifyState.aiPercent ?? 100) <= 25
@@ -784,7 +789,7 @@ export default function SectionEditor({
                 }`}
                 title="Live background ZeroGPT verification score"
               >
-                <ShieldCheck size={11} />
+                <ShieldCheck size={11} className="shrink-0" />
                 <span>
                   {bgVerifyState.aiPercent ?? 0}% AI
                   {bgVerifyState.refined ? ' (Auto-refined)' : ' (Human Verified)'}
@@ -792,10 +797,10 @@ export default function SectionEditor({
               </span>
             ) : (
               <span
-                className="inline-flex items-center gap-1 text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200 px-2.5 py-0.5 rounded-full"
+                className="inline-flex items-center gap-1 text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200 px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0"
                 title="Detector could not be reached for background check"
               >
-                <ScanEye size={11} />
+                <ScanEye size={11} className="shrink-0" />
                 <span>ZeroGPT Unverified</span>
               </span>
             )
@@ -810,7 +815,7 @@ export default function SectionEditor({
                 onContentChange?.(html);
                 setBgVerifyState((prev) => ({ ...prev, pendingText: null }));
               }}
-              className="text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-0.5 rounded-full shadow-2xs transition"
+              className="text-[11px] font-semibold bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-0.5 rounded-full shadow-2xs transition whitespace-nowrap shrink-0"
             >
               Apply Verified {bgVerifyState.aiPercent ?? 0}% AI Text
             </button>
@@ -819,46 +824,46 @@ export default function SectionEditor({
           {/* Quick Target adjuster button */}
           <button
             onClick={() => setIsEditingLimit(!isEditingLimit)}
-            className="flex items-center gap-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded-lg transition"
+            className="flex items-center gap-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded-lg transition whitespace-nowrap shrink-0"
             title="Adjust target word limit for this section"
           >
-            <Sliders size={12} />
+            <Sliders size={12} className="shrink-0" />
             <span>Target: <strong>{targetLimit}w</strong></span>
           </button>
 
           {/* Move to Full Content Button */}
           <button
             onClick={handleToggleCommit}
-            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-lg transition shadow-xs ${
+            className={`flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-lg transition shadow-xs whitespace-nowrap shrink-0 ${
               isCommitted
                 ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                 : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200'
             }`}
             title="Approve and move section content into the full assembled manuscript"
           >
-            <BookmarkCheck size={13} />
+            <BookmarkCheck size={13} className="shrink-0" />
             <span>{isCommitted ? '✓ In Full Content' : 'Move to Full Content'}</span>
           </button>
 
           {/* Preview Full Content Button */}
           <button
             onClick={onOpenFullContentModal}
-            className="flex items-center gap-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded-lg transition"
+            className="flex items-center gap-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1 rounded-lg transition whitespace-nowrap shrink-0"
             title="Preview full article assembled in modal"
           >
-            <Eye size={12} />
+            <Eye size={12} className="shrink-0" />
             <span>Preview Full</span>
           </button>
 
           {/* Export This Section Button */}
           <button
             onClick={() => onOpenExportModal?.(section?.id)}
-            className="flex items-center gap-1.5 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 px-2.5 py-1 rounded-lg font-medium transition shadow-2xs"
+            className="flex items-center gap-1.5 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/80 px-2.5 py-1 rounded-lg font-medium transition shadow-2xs whitespace-nowrap shrink-0"
             title={`Export ${section?.name || 'this section'} (${currentSectionWords} words) as Word or Markdown`}
           >
-            <Download size={12} className="text-indigo-600" />
+            <Download size={12} className="text-indigo-600 shrink-0" />
             <span>Export Section</span>
-            <span className="bg-indigo-200/70 text-indigo-900 text-[10px] px-1.5 py-0.2 rounded-full font-bold">
+            <span className="bg-indigo-200/70 text-indigo-900 text-[10px] px-1.5 py-0.5 rounded-full font-bold">
               {currentSectionWords}w
             </span>
           </button>
@@ -1099,8 +1104,8 @@ export default function SectionEditor({
       )}
 
       {/* TipTap Rich Text Editor Container */}
-      <div className="border border-[#E6E2D8] rounded-lg focus-within:ring-1 focus-within:ring-[#7A1F2B]/40 focus-within:border-[#7A1F2B] transition-all flex flex-col bg-white">
-        <div className="p-4 min-h-[340px] tiptap-editor">
+      <div className="border border-[#E6E2D8] rounded-lg focus-within:ring-1 focus-within:ring-[#7A1F2B]/40 focus-within:border-[#7A1F2B] transition-all flex flex-col bg-white min-w-0">
+        <div className="p-2.5 sm:p-4 min-h-[280px] sm:min-h-[340px] tiptap-editor overflow-x-auto">
           <EditorContent editor={editor} />
         </div>
       </div>

@@ -15,6 +15,343 @@ from typing import Any, Optional
 
 
 # ---------------------------------------------------------------------------
+# Science & Technology Section-by-Section Excellence Rubric
+# ---------------------------------------------------------------------------
+
+SCIENCE_TECH_EXCELLENCE_GUIDE: dict[str, dict[str, Any]] = {
+    "title_keywords": {
+        "heading": "Title & Keywords",
+        "what_makes_best": (
+            "An accurate, compact, descriptive noun phrase naming the core method/system, "
+            "the scientific or engineering target, and the key constraint or context so search engines "
+            "and reviewers immediately identify scope and contribution."
+        ),
+        "how_to_write": [
+            "Lead with the primary technical method, phenomenon, or system architecture.",
+            "Specify the domain, dataset, material, or operational environment.",
+            "Include 4-7 non-overlapping indexing keywords (synonyms and domain descriptors not already repeated verbatim in the title).",
+        ],
+        "reviewer_checklist": [
+            "Does the title accurately reflect the actual scope and evidence without overselling?",
+            "Are keywords consistent with standard IEEE/ACM/PubMed/Inspec taxonomy terms?",
+            "Is the title free of unexplained niche acronyms, fluff, and clickbait?",
+        ],
+        "what_to_do": [
+            "Use exact technical nouns (e.g., architecture, protocol, assay, latency, estimator).",
+            "Maintain consistent casing and standard abbreviations only when universally known (e.g., DNA, FPGA, MRI).",
+        ],
+        "what_not_to_do": [
+            "Do not use hype words (e.g., Novel, Breakthrough, Revolutionizing, Next-Generation, Comprehensive Study of).",
+            "Do not use vague titles that hide the experimental object or evaluation metric.",
+        ],
+    },
+    "abstract": {
+        "heading": "Abstract",
+        "what_makes_best": (
+            "A self-contained 150-250 word technical mini-paper that lets a busy IEEE/Nature/Elsevier reviewer "
+            "grasp the exact problem, technical approach, quantitative benchmark results, and practical implication in under 60 seconds."
+        ),
+        "how_to_write": [
+            "1. Background & Stakes (1-2 sentences): establish the concrete scientific/engineering context.",
+            "2. Specific Gap / Problem (1 sentence): pinpoint the exact bottleneck or unresolved limitation.",
+            "3. Proposed Method / System (1-2 sentences): name the exact model, algorithm, material, protocol, or experimental design.",
+            "4. Quantitative Key Results (1-2 sentences): report primary metrics, sample sizes, percentage improvements over baselines, or statistical significance.",
+            "5. Principal Takeaway / Implication (1 sentence): state what the result enables in practice or theory.",
+        ],
+        "reviewer_checklist": [
+            "Can the abstract be understood completely standalone without reading the paper?",
+            "Are the headline claims backed by concrete numbers/metrics rather than vague adjectives?",
+            "Does every number and claim in the abstract match the Results section verbatim?",
+        ],
+        "what_to_do": [
+            "Write as ONE cohesive paragraph with high information density.",
+            "Include exact metric names and quantitative outcomes (or [INSERT DATA: ...] placeholders if missing).",
+            "Define any non-obvious acronym at first use inside the abstract.",
+        ],
+        "what_not_to_do": [
+            "Never include bibliographic citations, footnotes, tables, or figure numbers in the abstract.",
+            "Never use promissory filler such as 'results will be discussed' or 'this paper attempts to'.",
+            "Never introduce claims, datasets, or metrics absent from the main body.",
+        ],
+    },
+    "introduction": {
+        "heading": "Introduction",
+        "what_makes_best": (
+            "A tight, evidence-driven 4-stage funnel moving from real-world scientific/engineering motivation to "
+            "what prior work achieves, the exact technical gap, and explicit testable contributions + section roadmap."
+        ),
+        "how_to_write": [
+            "1. Broad Technical Context: establish real-world engineering, clinical, or scientific significance with cited metrics.",
+            "2. State of Existing Solutions: summarize what current systems/theories accomplish using verified prior studies.",
+            "3. Explicit Technical Gap / Bottleneck: pinpoint exactly where existing methods fail (e.g., accuracy drop under noise, O(N^2) latency, single-site bias).",
+            "4. Objectives, Contributions & Roadmap: state 'In this paper/study, we...' with specific contributions and close with 'In Section 2 we..., Section 3 details..., and Section 4 evaluates...'.",
+        ],
+        "reviewer_checklist": [
+            "Is the gap grounded in cited literature rather than asserted by hand-waving?",
+            "Are the research questions, hypotheses, or engineering objectives explicit and falsifiable?",
+            "Does the contribution match the paper's actual scope and venue aims?",
+        ],
+        "what_to_do": [
+            "Keep background citations strictly tied to establishing the gap.",
+            "Anchor early paragraphs with concrete technical quantities (error rates, energy budgets, throughput, incidence).",
+        ],
+        "what_not_to_do": [
+            "Do not write a textbook tutorial or unfocused historical essay.",
+            "Do not leak detailed Results or final numerical tables inside the Introduction.",
+            "Do not assert novelty with hype adjectives instead of contrasting technical constraints.",
+        ],
+    },
+    "literature_review": {
+        "heading": "Literature Review / Related Work",
+        "what_makes_best": (
+            "An analytical, fair, and traceable positioning of prior studies organized chronologically or by technical paradigm, "
+            "showing precisely how existing baselines compare and why the stated gap remains open."
+        ),
+        "how_to_write": [
+            "1. Organize by technique, architecture, experimental paradigm, or chronological evolution.",
+            "2. Summarize each cited paper accurately based on what it actually tested, measured, or proved.",
+            "3. Contrast trade-offs (e.g., latency vs. accuracy, dataset scale, hardware assumptions, generalizability) using a comparison table where appropriate.",
+            "4. Conclude by linking the documented limitations directly to your proposed methodology.",
+        ],
+        "reviewer_checklist": [
+            "Are recent state-of-the-art (SOTA) baselines and seminal foundational works both represented?",
+            "Are prior works described fairly and accurately without straw-manning or misattribution?",
+            "Does every cited claim map 1-to-1 to the reference ledger?",
+        ],
+        "what_to_do": [
+            "Cite concrete systems, datasets, cohorts, and observed constraints per study.",
+            "Use a Markdown comparison table when contrasting 3+ methods across shared dimensions.",
+        ],
+        "what_not_to_do": [
+            "Do not produce an uncritical laundry list of summaries with no analytical comparison.",
+            "Do not fabricate consensus or invent quantitative benchmarks not present in the supplied sources.",
+        ],
+    },
+    "methodology": {
+        "heading": "Methodology / System Architecture & Experimental Setup",
+        "what_makes_best": (
+            "A complete, unambiguous, reproducible technical specification enabling an independent lab or engineering team "
+            "to rebuild the system, rerun the simulation, or replicate the experimental protocol from scratch."
+        ),
+        "how_to_write": [
+            "1. System / Study Architecture: describe overall pipeline, components, data flow, and mathematical formulation.",
+            "2. Materials, Datasets & Inclusion Criteria: specify exact versions, sizes, train/val/test splits, or reagent/specimen properties.",
+            "3. Procedural Steps & Parameters: present step-by-step algorithms, hyperparameters, hardware specs (CPU/GPU/sensors), and software versions.",
+            "4. Evaluation Protocol & Statistical Plan: define baselines, metrics, error bars, significance tests, and ethical/IRB or safety controls.",
+        ],
+        "reviewer_checklist": [
+            "Is there enough procedural, algorithmic, and hardware detail to reproduce the work independently?",
+            "Are baselines, controls, and statistical tests appropriate and leak-free (no train/test contamination)?",
+            "Are time/space complexity, boundary conditions, and calibration assumptions clearly stated?",
+        ],
+        "what_to_do": [
+            "Use numbered procedural steps or concise parameter lists/tables exclusively here.",
+            "Report numbers with exact SI units and spacing (e.g., 12 ms, 0.5 mm, 3.3 V, 256 samples).",
+            "Write procedures in clear past/passive or active procedural voice ('We partitioned...', 'The signal was sampled at 1 kHz...').",
+        ],
+        "what_not_to_do": [
+            "Do not report experimental outcomes or final performance results inside Methodology.",
+            "Do not omit hyperparameters, hardware constraints, sample sizes, or statistical thresholds.",
+            "Do not invent parameter values; insert [INSERT DATA: ...] where author data is missing.",
+        ],
+    },
+    "results": {
+        "heading": "Results & Analysis",
+        "what_makes_best": (
+            "An objective, strictly data-driven presentation of experimental outputs, ablation findings, and statistical comparisons "
+            "against baselines, anchored by clean tables and figure captions."
+        ),
+        "how_to_write": [
+            "1. Follow the exact logical sequence of the research questions or experimental setups in Methods.",
+            "2. Present primary benchmark results against SOTA baselines using tables and figure callouts ('As shown in Fig. 1...', 'Table 1 summarizes...').",
+            "3. Report dispersion and uncertainty (standard deviation, 95% confidence intervals, p-values) alongside point estimates.",
+            "4. Include ablation studies, edge-case behavior, and negative or unexpected findings transparently.",
+        ],
+        "reviewer_checklist": [
+            "Are results reported objectively without premature speculation or Discussion commentary?",
+            "Are comparisons against competing baselines fair (same datasets, splits, and hardware budget)?",
+            "Do figures/tables have standalone captions and highlight patterns rather than repeating every cell verbatim in prose?",
+        ],
+        "what_to_do": [
+            "Use clean Markdown tables with descriptive sentence-case captions above (`Table 1. ...`).",
+            "Include informative figure placeholders (`Fig. 1. ...`) explaining axes, conditions, and error bars.",
+            "Report null, negative, or trade-off outcomes honestly (e.g., higher accuracy at higher memory cost).",
+        ],
+        "what_not_to_do": [
+            "Do not interpret broader theoretical causes or policy implications here (save that for Discussion).",
+            "Do not cherry-pick favorable metrics while omitting latency, variance, or failure cases.",
+            "Do not fabricate numbers, p-values, or ablation deltas—use [INSERT DATA: ...] when missing.",
+        ],
+    },
+    "discussion": {
+        "heading": "Discussion",
+        "what_makes_best": (
+            "An authoritative, balanced interpretation explaining why the observed technical or empirical results occurred, "
+            "how they agree or conflict with prior literature, and what real-world limitations bound their validity."
+        ),
+        "how_to_write": [
+            "1. Core Finding Interpretation: answer the research question directly based on the observed evidence.",
+            "2. Mechanistic / Technical Explanation: explain physical, algorithmic, or structural reasons behind the results.",
+            "3. Comparison with Prior Literature: reconcile agreements and contradictions with cited studies.",
+            "4. Explicit Limitations & Threats to Validity: state dataset, hardware, sample size, or external-validity bounds plainly.",
+            "5. Practical & Scientific Implications: outline concrete engineering, clinical, or theoretical impact.",
+        ],
+        "reviewer_checklist": [
+            "Are every claim and implication strictly bounded by the actual data presented in Results?",
+            "Do the authors confront contradictory prior findings and explain possible causes?",
+            "Are limitations specific and candid rather than boilerplate excuses?",
+        ],
+        "what_to_do": [
+            "Tie explanations back to specific mechanisms, parameters, or architectural choices.",
+            "Include a candid paragraph on limitations ('This study has several limitations...').",
+        ],
+        "what_not_to_do": [
+            "Do not simply repeat Result numbers paragraph by paragraph without analytical insight.",
+            "Do not extrapolate claims to untested domains, populations, or production scales.",
+            "Do not sweep conflicting literature or failure modes under the rug.",
+        ],
+    },
+    "conclusion": {
+        "heading": "Conclusion & Future Work",
+        "what_makes_best": (
+            "A concise 1-3 paragraph synthesis of what was built or tested, what the verified evidence establishes, "
+            "and 1-3 concrete, technically actionable next steps."
+        ),
+        "how_to_write": [
+            "1. Restate the core problem addressed and methodology in fresh, concise phrasing (1-2 sentences).",
+            "2. Synthesize the primary validated takeaway and practical significance (1-2 sentences).",
+            "3. Specify 1-3 concrete future research/engineering directions arising directly from the stated limitations.",
+        ],
+        "reviewer_checklist": [
+            "Do the conclusions follow logically and modestly from the reported data?",
+            "Are future directions concrete and technical rather than vague wish-lists?",
+        ],
+        "what_to_do": [
+            "Keep it tight, grounded, and proportional (typically ~5% of manuscript length).",
+            "Connect future work explicitly to unresolved constraints identified in Discussion.",
+        ],
+        "what_not_to_do": [
+            "Do not copy-paste sentences verbatim from the Abstract or Introduction.",
+            "Do not introduce new datasets, figures, citations, or claims never evaluated earlier.",
+            "Do not end with grandiloquent AI slogans or dramatic prophecies.",
+        ],
+    },
+    "references": {
+        "heading": "References & Reproducibility Artifacts",
+        "what_makes_best": (
+            "A 100% verifiable, consistently formatted bibliography matching every inline citation, paired with transparent "
+            "DOI/URL links and reproducibility notes."
+        ),
+        "how_to_write": [
+            "Format every supplied reference strictly in the manuscript's configured citation style.",
+            "Sort alphabetically (APA/Harvard/MLA) or numerically in order of appearance (IEEE/Vancouver).",
+            "Preserve exact author names, publication years, titles, venues, and working DOI/URL links.",
+        ],
+        "reviewer_checklist": [
+            "Does every inline citation appear in the reference list and vice versa?",
+            "Are all DOIs, URLs, years, and author lists authentic and verifiable?",
+        ],
+        "what_to_do": [
+            "Use ONLY verified sources supplied in the project reference ledger.",
+        ],
+        "what_not_to_do": [
+            "Never invent, extrapolate, or alter DOIs, authors, page numbers, or URLs.",
+        ],
+    },
+}
+
+
+def classify_section_key(section_name: str) -> str:
+    """Map any journal section heading to its canonical Science & Tech excellence key."""
+    low = (section_name or "").lower().strip()
+    if not low:
+        return "introduction"
+    if is_references_section(low):
+        return "references"
+    if "abstract" in low or "summary" in low:
+        return "abstract"
+    if "title" in low or "keyword" in low:
+        return "title_keywords"
+    if any(k in low for k in ("related work", "literature review", "background", "state of the art", "prior work")):
+        return "literature_review"
+    if any(k in low for k in ("method", "material", "architecture", "system design", "experimental", "setup", "implementation", "protocol", "model", "data")):
+        return "methodology"
+    if any(k in low for k in ("result", "finding", "evaluation", "experiment", "benchmark", "performance", "analysis")):
+        if "discussion" in low and "result" not in low:
+            return "discussion"
+        return "results"
+    if "discussion" in low or "limitation" in low or "implication" in low:
+        return "discussion"
+    if "conclusion" in low or "future work" in low or "concluding" in low:
+        return "conclusion"
+    if "intro" in low:
+        return "introduction"
+    return "introduction"
+
+
+def build_section_excellence_block(section_name: str) -> str:
+    """Format the section-specific Science & Tech excellence contract for prompt injection."""
+    key = classify_section_key(section_name)
+    guide = SCIENCE_TECH_EXCELLENCE_GUIDE.get(key, SCIENCE_TECH_EXCELLENCE_GUIDE["introduction"])
+    how_lines = "\n".join(f"  - {step}" for step in guide["how_to_write"])
+    rev_lines = "\n".join(f"  - {chk}" for chk in guide["reviewer_checklist"])
+    do_lines = "\n".join(f"  + {d}" for d in guide["what_to_do"])
+    dont_lines = "\n".join(f"  - {nd}" for nd in guide["what_not_to_do"])
+    return (
+        f"ACTIVE SECTION EXCELLENCE STANDARD ({guide['heading']} — Science & Technology):\n"
+        f"Goal: {guide['what_makes_best']}\n"
+        f"How to Write:\n{how_lines}\n"
+        f"What Peer Reviewers Inspect:\n{rev_lines}\n"
+        f"Mandatory DOs:\n{do_lines}\n"
+        f"Strict DON'Ts:\n{dont_lines}"
+    )
+
+
+def get_universal_system_directive(
+    section_name: str = "",
+    citation_style: str = "APA",
+    voice_profile: str = "B",
+    field: str = "Science and Technology",
+) -> str:
+    """
+    Build a concise, model-agnostic system directive passed via `system=` to EVERY LLM provider
+    so any selected model strictly adopts the unified Science & Tech pre-2016 human house style.
+    """
+    cit_rule, _, _ = _citation_guidance(citation_style)
+    key = classify_section_key(section_name) if section_name else ""
+    sec_block = ""
+    if key and key in SCIENCE_TECH_EXCELLENCE_GUIDE:
+        g = SCIENCE_TECH_EXCELLENCE_GUIDE[key]
+        steps = " | ".join(g["how_to_write"][:4])
+        dos = "; ".join(g["what_to_do"][:2])
+        donts = "; ".join(g["what_not_to_do"][:2])
+        sec_block = (
+            f"\nACTIVE SECTION ({g['heading']}): {steps}\n"
+            f"DOs: {dos}\n"
+            f"DON'Ts: {donts}"
+        )
+
+    return (
+        f"You are drafting a peer-reviewed Science & Technology manuscript ({field}) in Voice Profile {voice_profile}, "
+        f"matching clean 2000s-2010s human technical scholarship before generative AI.\n"
+        f"NON-NEGOTIABLE RULES FOR ALL MODELS:\n"
+        f"1. ZERO ERRORS & CONSISTENCY: Maintain clean standard academic grammar, exact spelling, and 100% numeric/terminological consistency across sections. NEVER inject typos, missing articles, broken syntax, or contradictions.\n"
+        f"2. FACTS & CITATIONS: {cit_rule} Cite ONLY supplied sources; write [REF NEEDED] or [INSERT DATA: description] rather than inventing citations, DOIs, numbers, p-values, or sample sizes.\n"
+        f"3. CLEAN HUMAN CADENCE & BURSTINESS: Commit to concrete local specifics (exact tools, timings, dimensions, n, thresholds, failure causes) rather than generic abstractions. Vary paragraph sizes sharply (mix terse 1-2 sentence blocks with dense 5-7 sentence paragraphs). Oscillate sentence lengths strongly (blunt 6-11 word claims alongside 32-52 word nested technical sentences) and vary openers (condition-first, parameter-first, author-first, we/our, passive).\n"
+        f"4. SCIENCE & TECH RIGOR & ZERO AI TELLS: Use exact SI units with spacing (12 ms, 0.5 mm), unhedged direct assertions where supported, and strict IMRAD boundaries (objective Results without Discussion speculation; citation-free Abstract). Ban markdown bold in paragraphs, emojis, participial tails (', highlighting...', ', underscoring...'), stock paragraph openers ('Moreover,', 'Additionally,', 'In conclusion,'), tricolons, 'not only... but also', and AI buzzwords (delve, tapestry, pivotal, paramount, leverage, harness, foster, underscore, showcase, multifaceted, intricate, seamless, cutting-edge, 'it is worth/important to note')."
+        f"{sec_block}"
+    )
+
+
+def get_style_guide_payload() -> dict[str, Any]:
+    """Return structured Science & Tech paper excellence guide for API/UI inspection."""
+    return {
+        "domain": "Science & Technology (IEEE / Nature / Elsevier / ACM IMRAD Standards)",
+        "sections": SCIENCE_TECH_EXCELLENCE_GUIDE,
+    }
+
+
+# ---------------------------------------------------------------------------
 # Standardized 2000s–2010s Ghost-Drafter Prompt Template
 # ---------------------------------------------------------------------------
 
@@ -49,26 +386,23 @@ STRUCTURE (follow in order; adapt to paper type)
 Headings: numbered (1., 2.1, or Roman numerals I., II. for conference style). Plain text; no emojis; no bold inside paragraphs.
 
 VOICE PROFILES (pick the one given)
-A. Invited review, European clinician-scientist: long, layered sentences; historical framing; occasional em dash or parenthetical; confident claims ("The ancient enigma... is finally solved"); formal Latinate words; opening epigraph optional.
-B. Conference paper, non-native technical English: short-to-medium declarative sentences; "we use / we apply / we obtain"; step-wise description; simple connectors (Then, After that, In the other hand -> use sparingly); occasional slightly awkward phrasing.
+A. Invited review, European clinician-scientist: long, layered sentences; historical framing; occasional em dash or parenthetical; direct, unvarnished claims where evidence permits; formal Latinate terms with crisp syntax.
+B. Conference paper, concise technical English: short-to-medium declarative sentences paired with longer procedural multi-clause sentences; "we use / we apply / we obtain"; step-wise description; plain connectors ("Then", "Next", "By contrast"); strictly clean grammar and spelling.
 C. Journal/Procedia technical-computational: precise, compact, passive-leaning ("The simulation is performed on three levels..."); parameter-rich; neutral.
-D. Systematic review/meta-analysis, East Asian authorship: explicit research questions (RQ1–RQ6), PRISMA-style flow, counts and percentages in parentheses (68 papers, 53.1%), "It is suggested that...", "Hence,".
-E. Applied-education or social-science survey paper, developing-country context: descriptive-survey framing, Likert/frequency results, percentage comparisons, practical recommendations, modest conclusions.
+D. Systematic review/meta-analysis, quantitative synthesis: explicit research questions (RQ1–RQ6), PRISMA-style flow, counts and percentages in parentheses (68 papers, 53.1%), "The evidence indicates...", "Hence,".
+E. Applied-education or engineering survey paper: descriptive-survey framing, Likert/frequency results, percentage comparisons, practical recommendations, modest conclusions.
 
-SENTENCE-LEVEL STYLE
+SENTENCE-LEVEL STYLE & CLEAN HUMAN CADENCE (ZERO ERRORS)
+- CLEAN GRAMMAR & CONSISTENCY GUARANTEE: Write with clean standard academic grammar, exact spelling, proper articles/prepositions, and 100% factual/numeric consistency across sections. NEVER inject misspellings, missing articles, broken syntax, translation calques, or internal contradictions.
 - Write as an experienced researcher reporting active research: consistently use first-person plural "we" and "our" where describing what we investigated, designed, evaluated, measured, or observed (e.g., "In this study, we...", "We carried out...", "We evaluated...", "Our analysis indicates..."), alongside standard research elements (research problem, gap, inclusion/evaluation criteria, sample parameters, metrics, and limitations) and "this paper/study/review" for the manuscript.
-- Mix lengths unevenly: some sentences 8–12 words, others 35–55 words with subordinate clauses. Avoid uniform rhythm.
-- Prefer the connectors: Thus, Hence, Therefore, However, In addition, Furthermore, Moreover (rarely), In particular, For instance, For example, Based on..., According to..., As shown in..., It should be noted that (max once per paper).
-- Use "we" for authors' actions, "this paper/study/review" for the work, passive for procedures.
-- Use plain, field-standard terms. Define an abbreviation at first use in parentheses, then use it consistently (e.g., left ventricle (LV)).
-- State numbers with units and spacing as in the field (e.g., 0.5 mm, 900 ms, 60%).
-- Hedge sparingly and concretely ("may be due to the small sample"), not generically.
-- Allow mild, natural imperfections typical of non-native or busy human authors, no more than 2–4 per 1,000 words, never in technical terms, numbers, or citations: an occasionally missing or extra article, a slightly unusual preposition, a mildly stiff phrase, a tense shift between sections, an overly long sentence. They must never impede meaning.
-- Occasional mild redundancy and signposting ("As mentioned above", "In this section, we describe...") is correct; do not "optimize" it away.
+- ERRATIC HUMAN RHYTHM & BURSTINESS: Vary paragraph lengths deliberately—mix terse 1–2 sentence paragraphs (e.g., chronological steps or sharp baseline statements) with dense 5–7 sentence analytical paragraphs (110–160 words). Never produce uniform 3–4 sentence blocks. Oscillate sentence lengths sharply between blunt 6–11 word declarative claims and 32–52 word nested multi-clause sentences; never let 4+ consecutive sentences share similar word counts.
+- VARY SYNTACTIC OPENERS: Rotate openings across experimental conditions ("Under 50 ms jitter..."), numeric constraints ("At n = 22 samples..."), author-first attributions ("Pravdin et al. (2015) reported..."), passive mechanisms, and direct "we/our" actions instead of repetitive Subject-Verb-Object openings.
+- UNHEDGED DIRECTNESS & NATURAL SIGNPOSTING: State supported findings and engineering trade-offs decisively without hedging every clause; reserve caveats strictly for concrete physical or sample reasons ("due to mass-spring convergence iterations"). Use irregular, plain connectors (Thus, Hence, Therefore, However, By contrast, Based on..., According to..., As shown in...) and natural signposting ("As noted above,", "In this section, we examine...").
+- SPECIFICITY-DRIVEN PERPLEXITY: Commit to concrete verifiable specifics from SOURCES PROVIDED—instruments, resolutions, clock speeds, sample sizes, tolerances, time steps, named baselines, and explicit failure overheads—using [INSERT DATA: ...] when missing. Define each abbreviation once in parentheses, state numbers with SI units and spacing (0.5 mm, 900 ms, 60%), and keep terminology consistent.
 
 FORBIDDEN (typical LLM tells)
 - Words/phrases: delve, tapestry, landscape (figurative), realm, pivotal, crucial (max once), paramount, robust (max twice), leverage, harness, foster, underscore(s), showcase, multifaceted, intricate, seamless, cutting-edge, game-changer, "in today's fast-paced world", "it is worth noting", "it is important to note that", "plays a vital/crucial/pivotal role", "a testament to", "shed light on" (max once), "navigate the complexities", "paves the way", "in the ever-evolving", "comprehensive overview" (max once).
-- Patterns: rule-of-three lists as a habit; "not only... but also" more than once; "X, not Y" reversal slogans; rhetorical questions; second-person address; colon-led dramatic reveals; paragraphs that all end with a neat moral; a summary sentence that restates every paragraph; symmetrical paragraph lengths; excessive em dashes (max 3 in the whole paper, voice A only); headings with "Unlocking", "Exploring", "Navigating", "Towards a holistic"; bold or italic emphasis in prose; emoji; overlong bullet lists outside methods.
+- Patterns: participial summary tails at sentence ends (", highlighting...", ", underscoring...", ", demonstrating...", ", ensuring...", ", paving the way..."); stock paragraph-initial transitions ("Moreover,", "Furthermore,", "Additionally,", "Consequently,", "In summary,", "In conclusion,"); rule-of-three lists as a habit; "not only... but also" more than once; "X, not Y" reversal slogans; rhetorical questions; second-person address; colon-led dramatic reveals; paragraphs that all end with a neat moral; a summary sentence that restates every paragraph; symmetrical paragraph lengths; excessive em dashes (max 3 in the whole paper, voice A only); headings with "Unlocking", "Exploring", "Navigating", "Towards a holistic"; bold or italic emphasis in prose; emoji; overlong bullet lists outside methods.
 - Do not begin with "In recent years" more than once; do not end sections with "In summary," more than once.
 - No meta commentary, no apologies, no "Here is your paper."
 
@@ -77,9 +411,11 @@ CONCRETENESS REQUIREMENTS
 - Limitations section must name real, specific constraints (database used, sample size, time window, missing data, unmodeled factors).
 - Do not generalize beyond what the supplied evidence supports.
 
+{section_excellence_block}
+
 PROCESS (do silently, output only the requested text)
 1. Outline sections to hit TARGET LENGTH proportionally (Intro ~10–12%, Related Work ~15%, Methods ~25%, Results ~25%, Discussion ~10–15%, Conclusion ~5%) or focus solely on the active requested section.
-2. Draft in the chosen VOICE PROFILE.
+2. Draft in the chosen VOICE PROFILE while satisfying the ACTIVE SECTION EXCELLENCE STANDARD above.
 3. Self-audit against FORBIDDEN list and CONCRETENESS REQUIREMENTS; rewrite offending sentences.
 4. Check sentence-length variance (no 5 consecutive sentences of similar length).
 5. Check every citation matches the supplied SOURCES PROVIDED list in {citation_style} style; replace unsupported claims with [REF NEEDED] or [INSERT DATA].
@@ -162,6 +498,15 @@ def _infer_field(journal_profile: dict, article_title: str) -> str:
     return "Applied Science and Engineering"
 
 
+def build_outline_excellence_summary() -> str:
+    """Compact full-manuscript IMRAD + Science & Tech blueprint for outline generation."""
+    lines = ["SCIENCE & TECH FULL-PAPER BLUEPRINT (apply to every section in the outline):"]
+    for key in ("abstract", "introduction", "literature_review", "methodology", "results", "discussion", "conclusion"):
+        g = SCIENCE_TECH_EXCELLENCE_GUIDE[key]
+        lines.append(f"- {g['heading']}: {g['what_makes_best']}")
+    return "\n".join(lines)
+
+
 def render_ghost_drafter_prompt(
     *,
     topic: str,
@@ -172,11 +517,17 @@ def render_ghost_drafter_prompt(
     field: str,
     citation_style: str = "APA",
     output_format_instruction: str = "",
+    section_name: str = "",
+    section_excellence_block: str = "",
 ) -> str:
     """Fill only the structured placeholders in the standardized Ghost-Drafter prompt."""
     cit_rule, rw_example, refs_rule = _citation_guidance(citation_style)
     out_fmt = output_format_instruction.strip() or (
         "Plain text paper prose matching the assigned task, without markdown bold inside paragraphs or commentary."
+    )
+    excellence = (
+        section_excellence_block.strip()
+        or (build_section_excellence_block(section_name) if section_name else build_outline_excellence_summary())
     )
     return GHOST_DRAFTER_SYSTEM.format(
         topic=topic.strip() or "Academic research manuscript",
@@ -189,6 +540,7 @@ def render_ghost_drafter_prompt(
         related_work_example=rw_example,
         references_rule=refs_rule,
         citation_style=(citation_style or "APA").strip() or "APA",
+        section_excellence_block=excellence,
         output_format_instruction=out_fmt,
     )
 
@@ -304,6 +656,7 @@ def build_section_prompt(
             field=field,
             citation_style=citation_style,
             output_format_instruction=out_fmt,
+            section_name=section_name,
         )
 
     sources_parts = [f"Verified Reference Dossier (cite in {citation_style} style):\n{dossier_block}"]
@@ -334,6 +687,7 @@ def build_section_prompt(
         field=field,
         citation_style=citation_style,
         output_format_instruction=out_fmt,
+        section_name=section_name,
     )
 
 
@@ -377,6 +731,7 @@ def build_outline_prompt(
         field=field,
         citation_style=citation_style,
         output_format_instruction=out_fmt,
+        section_excellence_block=build_outline_excellence_summary(),
     )
 
 
@@ -455,4 +810,5 @@ def build_revision_prompt(
         field=field,
         citation_style=citation_style,
         output_format_instruction=out_fmt,
+        section_name=section_name,
     )

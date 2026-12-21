@@ -22,6 +22,7 @@ import {
   Minimize2,
   Users,
   Layers,
+  X,
 } from 'lucide-react';
 import { getProject } from '../api/projects';
 import { getSections } from '../api/sections';
@@ -149,6 +150,7 @@ export default function FormattingStudio() {
   const [showLineNumbers, setShowLineNumbers] = useState(false);
   const [fontScale, setFontScale] = useState(100); // 90%, 100%, 110%
   const [exportingDocx, setExportingDocx] = useState(false);
+  const [mobileStudioOpen, setMobileStudioOpen] = useState(false);
 
   // 10th-Grade Explainer Modal, Authors Modal & Export Modal
   const [explainerOpen, setExplainerOpen] = useState(false);
@@ -232,8 +234,8 @@ export default function FormattingStudio() {
   return (
     <div className="flex flex-col h-full bg-slate-950 text-white overflow-hidden">
       {/* Top Studio Control Bar */}
-      <header className="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="bg-slate-900 border-b border-slate-800 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
           <button
             onClick={() => navigate(`/projects/${id}/editor`)}
             className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition flex items-center gap-1 text-xs shrink-0"
@@ -245,18 +247,18 @@ export default function FormattingStudio() {
 
           <div className="h-4 w-px bg-slate-800 shrink-0" />
 
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <div className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 shrink-0">
               <FileCheck2 size={16} />
             </div>
-            <div className="truncate">
-              <h1 className="text-xs sm:text-sm font-bold text-white truncate flex items-center gap-2">
-                Formatting Studio
-                <span className="text-[10px] bg-indigo-900/60 text-indigo-300 border border-indigo-700/60 px-2 py-0.2 rounded-full font-normal">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-xs sm:text-sm font-bold text-white flex flex-wrap items-center gap-1.5 sm:gap-2 leading-snug">
+                <span>Formatting Studio</span>
+                <span className="text-[10px] bg-indigo-900/60 text-indigo-300 border border-indigo-700/60 px-2 py-0.5 rounded-full font-normal">
                   Publication Preview
                 </span>
               </h1>
-              <p className="text-[11px] text-slate-400 truncate">
+              <p className="text-[11px] text-slate-400 line-clamp-1 break-words" title={project?.title}>
                 {project?.title}
               </p>
             </div>
@@ -264,11 +266,21 @@ export default function FormattingStudio() {
         </div>
 
         {/* Studio Actions & Export */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Mobile Templates & Layout Drawer Toggle */}
+          <button
+            type="button"
+            onClick={() => setMobileStudioOpen(true)}
+            className="lg:hidden flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/40 text-xs font-semibold transition"
+          >
+            <Sliders size={13} />
+            <span>Templates</span>
+          </button>
+
           {/* 10th-Grade Explainer Trigger */}
           <button
             onClick={() => setExplainerOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 text-xs font-semibold transition"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/40 text-xs font-semibold transition"
             title="View full manuscript explained in 10th-grade plain English"
           >
             <GraduationCap size={14} className="text-indigo-400" />
@@ -299,7 +311,7 @@ export default function FormattingStudio() {
           <button
             onClick={handleDownloadDocx}
             disabled={exportingDocx}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 disabled:opacity-50 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-md transition"
+            className="flex items-center gap-1.5 bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 disabled:opacity-50 text-white px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-md transition whitespace-nowrap"
             title={`Download formatted Word Document in ${activeTemplate.name} style`}
           >
             {exportingDocx ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
@@ -309,14 +321,37 @@ export default function FormattingStudio() {
       </header>
 
       {/* Main Studio Area */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        {/* Mobile Backdrop for Studio Templates Drawer */}
+        {mobileStudioOpen && (
+          <div
+            className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+            onClick={() => setMobileStudioOpen(false)}
+            aria-hidden="true"
+          />
+        )}
+
         {/* Left Side: Template Chooser & Style Controls */}
-        <aside className="w-72 sm:w-80 border-r border-slate-800 bg-slate-900/95 flex flex-col shrink-0 overflow-y-auto p-4 space-y-4">
+        <aside
+          className={`fixed inset-y-0 left-0 z-40 w-80 max-w-[88vw] border-r border-slate-800 bg-slate-900 flex flex-col shrink-0 overflow-y-auto p-4 space-y-4 transform transition-transform duration-200 lg:static lg:inset-auto lg:z-auto lg:w-72 xl:w-80 lg:max-w-none lg:translate-x-0 lg:bg-slate-900/95 ${
+            mobileStudioOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
           <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2 flex items-center justify-between">
-              <span>Journal Templates</span>
-              <span className="text-[10px] text-indigo-400 font-semibold">{TEMPLATES.length} Styles</span>
-            </h2>
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                <span>Journal Templates</span>
+                <span className="text-[10px] text-indigo-400 font-semibold">{TEMPLATES.length} Styles</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMobileStudioOpen(false)}
+                className="lg:hidden p-1 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                aria-label="Close templates panel"
+              >
+                <X size={16} />
+              </button>
+            </div>
             <p className="text-[11px] text-slate-500 mb-3">
               Switch templates to preview exactly how known academic publishers format your finalized paper:
             </p>
@@ -330,6 +365,7 @@ export default function FormattingStudio() {
                     onClick={() => {
                       setActiveTemplateId(tpl.id);
                       setCustomColumns(null); // Reset column override
+                      setMobileStudioOpen(false);
                     }}
                     className={`p-3 rounded-xl border text-left cursor-pointer transition-all ${
                       isActive
@@ -496,10 +532,10 @@ export default function FormattingStudio() {
         </aside>
 
         {/* Center / Right: The Realistic Simulated Paper Document */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-8 md:p-12 bg-slate-900 flex justify-center print:p-0 print:bg-white">
+        <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-8 md:p-12 bg-slate-900 flex justify-center print:p-0 print:bg-white">
           <div
             id="print-manuscript-container"
-            className={`w-full max-w-4xl bg-white text-gray-950 shadow-2xl rounded-sm p-8 sm:p-14 md:p-16 transition-all border border-gray-300/80 print:shadow-none print:border-none print:max-w-none print:p-8 ${
+            className={`w-full max-w-4xl bg-white text-gray-950 shadow-2xl rounded-sm p-4 sm:p-10 md:p-14 lg:p-16 transition-all border border-gray-300/80 overflow-x-auto print:shadow-none print:border-none print:max-w-none print:p-8 ${
               activeTemplate.font === 'serif' ? 'font-serif' : 'font-sans'
             }`}
             style={{
@@ -553,7 +589,7 @@ export default function FormattingStudio() {
                   </div>
                   <button
                     onClick={() => setAuthorsModalOpen(true)}
-                    className="opacity-0 group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
+                    className="sm:opacity-0 sm:group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
                   >
                     <Users size={11} /> Edit Authors
                   </button>
@@ -591,7 +627,7 @@ export default function FormattingStudio() {
                   </div>
                   <button
                     onClick={() => setAuthorsModalOpen(true)}
-                    className="opacity-0 group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
+                    className="sm:opacity-0 sm:group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
                   >
                     <Users size={11} /> Edit Authors
                   </button>
@@ -631,7 +667,7 @@ export default function FormattingStudio() {
                   </div>
                   <button
                     onClick={() => setAuthorsModalOpen(true)}
-                    className="opacity-0 group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
+                    className="sm:opacity-0 sm:group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
                   >
                     <Users size={11} /> Edit Authors
                   </button>
@@ -659,7 +695,7 @@ export default function FormattingStudio() {
                   )}
                   <button
                     onClick={() => setAuthorsModalOpen(true)}
-                    className="opacity-0 group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
+                    className="sm:opacity-0 sm:group-hover:opacity-100 transition absolute right-0 top-0 text-[10px] bg-slate-900 text-white px-2 py-0.5 rounded shadow flex items-center gap-1 print:hidden"
                   >
                     <Users size={11} /> Edit Authors
                   </button>
@@ -725,22 +761,13 @@ export default function FormattingStudio() {
               );
             })()}
 
-            {/* SECTIONS BODY: Rendered in Single or Two-Column Simulated Grid */}
+            {/* SECTIONS BODY: Rendered in Single Column on Mobile and 1/2 Columns on Tablet/Desktop */}
             <div
-              className={`transition-all ${effectiveColumns === 2 ? 'mb-6' : 'space-y-6'}`}
-              style={
+              className={`transition-all ${
                 effectiveColumns === 2
-                  ? {
-                      columnCount: 2,
-                      columnGap: '2.5rem',
-                      columnRule: '1px solid #d1d5db',
-                      widows: 2,
-                      orphans: 2,
-                    }
-                  : {
-                      columnCount: 1,
-                    }
-              }
+                  ? 'md:columns-2 print:columns-2 md:gap-10 md:[column-rule:1px_solid_#d1d5db] mb-6'
+                  : 'space-y-6'
+              }`}
             >
               {sections
                 .filter((s) => !s.name.toLowerCase().includes('abstract') && !s.name.toLowerCase().includes('reference'))

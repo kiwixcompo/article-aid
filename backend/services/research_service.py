@@ -190,7 +190,7 @@ _ARXIV_NS = "http://www.w3.org/2005/Atom"
 
 def search_arxiv(
     query: str,
-    limit: int = 10,
+    limit: int = 25,
     start: int = 0,
     year_from: Optional[int] = None,
     year_to: Optional[int] = None,
@@ -200,12 +200,13 @@ def search_arxiv(
     Supports pagination via `start` and strict year range filtering (`year_from`, `year_to`).
     """
     clean_query = re.sub(r"[^\w\s]", " ", query).strip()
-    search_expr = f"all:{clean_query}"
+    terms = [w for w in clean_query.split() if len(w) > 1][:6]
+    search_expr = " AND ".join(f"all:{t}" for t in terms) if terms else f"all:{clean_query}"
     if year_from is not None or year_to is not None:
         yf = year_from if year_from is not None else 1991
         yt = year_to if year_to is not None else 2100
         search_expr = f"({search_expr}) AND submittedDate:[{yf}01010000 TO {yt}12312359]"
-    url = "http://export.arxiv.org/api/query"
+    url = "https://export.arxiv.org/api/query"
     params = {
         "search_query": search_expr,
         "max_results": limit,
@@ -213,7 +214,7 @@ def search_arxiv(
         "sortBy": "relevance",
     }
     try:
-        with httpx.Client(timeout=20) as client:
+        with httpx.Client(timeout=20, follow_redirects=True) as client:
             resp = client.get(url, params=params)
             resp.raise_for_status()
             xml_text = resp.text
@@ -276,32 +277,240 @@ def search_arxiv(
 # Autonomous Deep Research on Article Title & Discovery
 # ---------------------------------------------------------------------------
 
+_ACADEMIC_STOPWORDS = {
+    "with", "from", "that", "this", "using", "based", "study", "studies", "analysis",
+    "review", "approach", "approaches", "system", "systems", "framework", "frameworks",
+    "toward", "towards", "impact", "effect", "effects", "design", "novel", "improving",
+    "enhancing", "evaluating", "evaluation", "assessment", "role", "among", "between",
+    "through", "within", "across", "during", "evidence", "empirical", "practical",
+    "method", "methods", "methodology", "model", "models", "application", "applications",
+}
+
+_SYNONYM_GROUPS = [
+    {"ai", "artificial intelligence", "intelligent"},
+    {"ml", "machine learning"},
+    {"dl", "deep learning", "neural"},
+    {"llm", "llms", "large language model", "large language models", "generative"},
+    {"nlp", "natural language processing", "text mining"},
+    {"telemedicine", "telehealth", "mhealth", "mobile health", "ehealth"},
+    {"ehr", "electronic health record", "electronic health records", "emr"},
+    {"iot", "internet of things", "sensor network"},
+    {"privacy", "private", "confidentiality", "anonymization", "differential privacy"},
+    {"rural", "underserved", "remote", "low-resource", "resource-constrained"},
+    {"clinic", "clinics", "clinical", "hospital", "healthcare", "medical", "primary care"},
+    {"diagnos", "diagnosis", "diagnostic", "diagnostics", "screening", "detection"},
+    {"federated", "decentralized", "distributed learning"},
+    {"cybersecurity", "security", "intrusion", "vulnerability"},
+    {"climate", "environmental", "sustainability", "sustainable", "carbon"},
+    {"education", "learning", "pedagogy", "teaching", "academic", "student", "students"},
+]
+
+
+def _stem_token(word: str) -> str:
+    """Lightweight suffix stripper for academic English terms (min length 4)."""
+    w = re.sub(r"[^a-z0-9]", "", word.lower())
+    if len(w) <= 4:
+        return w
+    for suffix in (
+        "izations", "ization", "ations", "ation", "ities", "ity", "ments", "ment",
+        "iness", "ness", "ings", "ing", "ally", "ical", "ics", "ies", "ied", "ers",
+        "ed", "es", "s",
+    ):
+        if w.endswith(suffix) and len(w) - len(suffix) >= 4:
+            return w[: -len(suffix)]
+    return w
+
+
+def _expand_topic_terms(topic_text: str) -> tuple[set[str], set[str], list[str]]:
+    """
+    Extract core tokens, stemmed tokens, and synonym/acronym expansions from a title/query.
+    Returns (core_stems, expanded_terms, raw_phrases).
+    """
+    lower = (topic_text or "").lower()
+    raw_words = re.findall(r"[a-z0-9\-]{2,}", lower)
+    meaningful = [w for w in raw_words if w not in _ACADEMIC_STOPWORDS and len(w) >= 3]
+    if not meaningful:
+        meaningful = [w for w in raw_words if len(w) >= 2]
+
+    core_stems = {_stem_token(w) for w in meaningful if len(_stem_token(w)) >= 3}
+    expanded_terms: set[str] = set(meaningful) | set(core_stems)
+
+    for group in _SYNONYM_GROUPS:
+        group_hit = False
+        for term in group:
+            if " " in term:
+                if term in lower:
+                    group_hit = True
+                    break
+            elif term in meaningful or _stem_token(term) in core_stems:
+                group_hit = True
+                break
+        if group_hit:
+            for term in group:
+                expanded_terms.add(term)
+                if " " not in term:
+                    expanded_terms.add(_stem_token(term))
+
+    return core_stems, expanded_terms, meaningful
+
+
 def _topic_relevance_score(paper: dict[str, Any], topic_text: str) -> int:
-    """Measure keyword overlap between a paper's title/abstract and the target topic."""
-    stop = {"with", "from", "that", "this", "using", "based", "study", "analysis", "review", "approach", "system", "framework"}
-    q_words = {w for w in re.findall(r"[a-z]{4,}", (topic_text or "").lower()) if w not in stop}
-    if not q_words:
+    """
+    Measure weighted lexical + stem + synonym overlap between a paper's title/abstract
+    and the target topic so relevant papers with variant phrasing are never missed.
+    """
+    core_stems, expanded_terms, _ = _expand_topic_terms(topic_text)
+    if not core_stems and not expanded_terms:
         return 1
-    p_text = f"{paper.get('title', '')} {paper.get('abstract', '')}".lower()
-    p_words = set(re.findall(r"[a-z]{4,}", p_text))
-    return len(q_words & p_words)
+
+    title_lower = (paper.get("title") or "").lower()
+    abstract_lower = (paper.get("abstract") or "").lower()
+    title_stems = {_stem_token(w) for w in re.findall(r"[a-z0-9]{2,}", title_lower)}
+    abs_stems = {_stem_token(w) for w in re.findall(r"[a-z0-9]{2,}", abstract_lower)}
+
+    score = 0
+    for term in expanded_terms:
+        if " " in term:
+            if term in title_lower:
+                score += 2
+            elif term in abstract_lower:
+                score += 1
+        else:
+            st = _stem_token(term)
+            if st in title_stems or term in title_stems:
+                score += 2
+            elif st in abs_stems or term in abs_stems:
+                score += 1
+    return score
 
 
-def auto_research_topic(
+def _extract_title_query_terms(title: str, page: int = 1) -> str:
+    """Build a crisp, domain-dense search query from an article title without filler noise."""
+    clean_title = re.sub(r"[:\-\–\—\(\)\[\]\?\"']", " ", title).strip()
+    words = [w for w in clean_title.split() if len(w) > 2]
+    core = [w for w in words if w.lower() not in _ACADEMIC_STOPWORDS]
+    pool = core if len(core) >= 3 else words
+    return " ".join(pool[:6]) if pool else clean_title
+
+
+def discover_publication_counts(
     title: str,
-    limit: int = 15,
+    query: Optional[str] = None,
+    year_from: Optional[int] = None,
+    year_to: Optional[int] = None,
+) -> dict[str, Any]:
+    """
+    Count how many articles/publications exist across OpenAlex, Semantic Scholar, and arXiv
+    for the given title/query and optional year range, before retrieving them.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    if query and query.strip():
+        search_query = query.strip()
+    else:
+        search_query = _extract_title_query_terms(title)
+
+    def _count_openalex() -> int:
+        params: dict[str, Any] = {
+            "search": search_query,
+            "per-page": 1,
+            "mailto": "articleaid-research@example.com",
+        }
+        if year_from is not None or year_to is not None:
+            yf = year_from if year_from is not None else 1900
+            yt = year_to if year_to is not None else 2100
+            params["filter"] = f"publication_year:{yf}-{yt}"
+        try:
+            with httpx.Client(timeout=15) as client:
+                resp = client.get("https://api.openalex.org/works", params=params)
+                resp.raise_for_status()
+                return int(resp.json().get("meta", {}).get("count") or 0)
+        except Exception:
+            return 0
+
+    def _count_semantic_scholar() -> int:
+        params: dict[str, Any] = {
+            "query": search_query,
+            "limit": 1,
+            "fields": "title",
+        }
+        if year_from is not None or year_to is not None:
+            yf = str(year_from) if year_from is not None else ""
+            yt = str(year_to) if year_to is not None else ""
+            params["year"] = f"{yf}-{yt}"
+        try:
+            with httpx.Client(timeout=15) as client:
+                resp = client.get("https://api.semanticscholar.org/graph/v1/paper/search", params=params)
+                resp.raise_for_status()
+                return int(resp.json().get("total") or 0)
+        except Exception:
+            return 0
+
+    def _count_arxiv() -> int:
+        clean_q = re.sub(r"[^\w\s]", " ", search_query).strip()
+        terms = [w for w in clean_q.split() if len(w) > 1][:6]
+        expr = " AND ".join(f"all:{t}" for t in terms) if terms else f"all:{clean_q}"
+        if year_from is not None or year_to is not None:
+            yf = year_from if year_from is not None else 1991
+            yt = year_to if year_to is not None else 2100
+            expr = f"({expr}) AND submittedDate:[{yf}01010000 TO {yt}12312359]"
+        try:
+            with httpx.Client(timeout=15, follow_redirects=True) as client:
+                resp = client.get(
+                    "https://export.arxiv.org/api/query",
+                    params={"search_query": expr, "max_results": 1},
+                )
+                resp.raise_for_status()
+                root = ET.fromstring(resp.text)
+                el = root.find("{http://a9.com/-/spec/opensearch/1.1/}totalResults")
+                return int(el.text) if (el is not None and el.text) else 0
+        except Exception:
+            return 0
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_oa = pool.submit(_count_openalex)
+        f_s2 = pool.submit(_count_semantic_scholar)
+        f_ax = pool.submit(_count_arxiv)
+        oa_count = f_oa.result()
+        s2_count = f_s2.result()
+        ax_count = f_ax.result()
+
+    total_found = oa_count + s2_count + ax_count
+    has_year_range = year_from is not None or year_to is not None
+
+    return {
+        "search_query": search_query,
+        "year_from": year_from,
+        "year_to": year_to,
+        "has_year_range": has_year_range,
+        "counts": {
+            "openalex": oa_count,
+            "semantic_scholar": s2_count,
+            "arxiv": ax_count,
+            "total_found": total_found,
+        },
+    }
+
+
+def auto_research_topic_detailed(
+    title: str,
+    limit: int = 25,
     page: int = 1,
     query: Optional[str] = None,
     exclude_dois: Optional[set[str]] = None,
     exclude_titles: Optional[set[str]] = None,
     year_from: Optional[int] = None,
     year_to: Optional[int] = None,
-) -> list[dict[str, Any]]:
+    fetch_all: bool = False,
+    max_pages: int = 12,
+) -> dict[str, Any]:
     """
-    Autonomous research engine for literature discovery:
+    Autonomous research engine for literature discovery with full pagination metadata:
     1. Formulates domain search queries from the title or custom user query.
     2. Queries OpenAlex, Semantic Scholar, and arXiv using strict year range filters.
-    3. Verifies each paper has a real DOI or verifiable source URL + topical relevance.
+    3. When `fetch_all=True` (for a specified year range), iterates through pages using large
+       page sizes until all verifiable matching publications are collected or `max_pages` per call
+       is reached, returning `sources_exhausted` and `next_page` for seamless continuation.
     4. Deduplicates against saved references and returns verified period-filtered papers.
     """
     seen_dois = set(exclude_dois or set())
@@ -310,50 +519,74 @@ def auto_research_topic(
     if query and query.strip():
         search_query = query.strip()
     else:
-        clean_title = re.sub(r"[:\-\–\—\(\)\[\]\?]", " ", title).strip()
-        words = [w for w in clean_title.split() if len(w) > 3]
-
-        if page <= 1:
-            search_query = " ".join(words[:6]) if len(words) >= 3 else clean_title
-        elif page == 2:
-            search_query = " ".join(words[2:8]) if len(words) > 4 else f"{clean_title} empirical"
-        else:
-            search_query = " ".join(words[-5:]) if len(words) > 4 else f"{clean_title} review"
+        search_query = _extract_title_query_terms(title, page=page)
 
     unique_new_papers: list[dict[str, Any]] = []
     topic_basis = f"{title} {query or ''}".strip()
 
     current_page = max(1, page)
-    attempts = 0
+    pages_scanned = 0
 
-    while len(unique_new_papers) < limit and attempts < 3:
-        attempts += 1
+    if fetch_all:
+        page_size = 100
+        arxiv_page_size = 50
+        effective_limit = max(limit, 500)
+        max_attempts = max(1, max_pages)
+    else:
+        effective_limit = max(15, limit)
+        page_size = min(100, max(25, effective_limit))
+        arxiv_page_size = min(50, max(15, effective_limit))
+        max_attempts = max(5, (effective_limit // 20) + 2)
+
+    oa_done = False
+    s2_done = False
+    ax_done = False
+
+    while len(unique_new_papers) < effective_limit and pages_scanned < max_attempts:
+        if oa_done and s2_done and ax_done:
+            break
+
+        pages_scanned += 1
         collected: list[dict[str, Any]] = []
 
-        alex_results = search_openalex(
-            search_query, limit=limit, page=current_page, year_from=year_from, year_to=year_to
-        )
-        for p in alex_results:
-            if "error" not in p and p.get("title"):
-                collected.append(p)
-
-        s2_offset = (current_page - 1) * limit
-        s2_results = search_semantic_scholar(
-            search_query, limit=limit, offset=s2_offset, year_from=year_from, year_to=year_to
-        )
-        for p in s2_results:
-            if "error" not in p and p.get("title"):
-                collected.append(p)
-
-        if len(collected) < limit:
-            arxiv_offset = (current_page - 1) * limit
-            arxiv_results = search_arxiv(
-                search_query, limit=8, start=arxiv_offset, year_from=year_from, year_to=year_to
+        if not oa_done:
+            alex_results = search_openalex(
+                search_query, limit=page_size, page=current_page, year_from=year_from, year_to=year_to
             )
-            for p in arxiv_results:
-                if "error" not in p and p.get("title"):
-                    collected.append(p)
+            valid_oa = [p for p in alex_results if "error" not in p and p.get("title")]
+            if not valid_oa or len(valid_oa) < page_size:
+                oa_done = True
+            collected.extend(valid_oa)
 
+        if not s2_done:
+            s2_offset = (current_page - 1) * page_size
+            # Semantic Scholar search endpoint caps offset + limit around 1000
+            if s2_offset >= 1000:
+                s2_done = True
+            else:
+                s2_results = search_semantic_scholar(
+                    search_query, limit=page_size, offset=s2_offset, year_from=year_from, year_to=year_to
+                )
+                valid_s2 = [p for p in s2_results if "error" not in p and p.get("title")]
+                if not valid_s2 or len(valid_s2) < page_size:
+                    s2_done = True
+                collected.extend(valid_s2)
+
+        if not ax_done:
+            arxiv_offset = (current_page - 1) * arxiv_page_size
+            arxiv_results = search_arxiv(
+                search_query, limit=arxiv_page_size, start=arxiv_offset, year_from=year_from, year_to=year_to
+            )
+            valid_ax = [p for p in arxiv_results if "error" not in p and p.get("title")]
+            if not valid_ax or len(valid_ax) < arxiv_page_size:
+                ax_done = True
+            collected.extend(valid_ax)
+
+        if not collected:
+            oa_done = s2_done = ax_done = True
+            break
+
+        added_this_page = 0
         for paper in collected:
             p_year = paper.get("year")
             if year_from is not None and (p_year is None or int(p_year) < year_from):
@@ -386,16 +619,55 @@ def auto_research_topic(
             paper["relevance_overlap"] = rel_score
 
             unique_new_papers.append(paper)
-            if len(unique_new_papers) >= limit:
+            added_this_page += 1
+            if not fetch_all and len(unique_new_papers) >= effective_limit:
                 break
 
         current_page += 1
+
+        # Guard against mocked or stagnant APIs returning identical duplicates across pages
+        if added_this_page == 0 and pages_scanned >= 2:
+            oa_done = s2_done = ax_done = True
+            break
 
     unique_new_papers.sort(
         key=lambda x: (x.get("relevance_overlap", 0), x.get("citation_count", 0), x.get("year") or 0),
         reverse=True,
     )
-    return unique_new_papers[:limit]
+    final_papers = unique_new_papers if fetch_all else unique_new_papers[:effective_limit]
+    sources_exhausted = oa_done and s2_done and ax_done
+
+    return {
+        "search_query": search_query,
+        "papers": final_papers,
+        "sources_exhausted": sources_exhausted,
+        "next_page": current_page,
+        "pages_scanned": pages_scanned,
+    }
+
+
+def auto_research_topic(
+    title: str,
+    limit: int = 25,
+    page: int = 1,
+    query: Optional[str] = None,
+    exclude_dois: Optional[set[str]] = None,
+    exclude_titles: Optional[set[str]] = None,
+    year_from: Optional[int] = None,
+    year_to: Optional[int] = None,
+) -> list[dict[str, Any]]:
+    """Backwards-compatible wrapper returning the discovered paper list."""
+    return auto_research_topic_detailed(
+        title=title,
+        limit=limit,
+        page=page,
+        query=query,
+        exclude_dois=exclude_dois,
+        exclude_titles=exclude_titles,
+        year_from=year_from,
+        year_to=year_to,
+        fetch_all=False,
+    )["papers"]
 
 
 # ---------------------------------------------------------------------------
@@ -524,6 +796,21 @@ TOPIC_TYPE_CONFIGS = {
             "Privacy & Compliance Assessment",
             "Socioeconomic Adoption Barrier Study",
             "Evidence-Based Policy Evaluation"
+        ],
+    },
+    "system_development": {
+        "label": "Developing Systems & Technology Solutions",
+        "guidance": (
+            "Focus on developing concrete software, hardware, or platform systems that solve a specific problem "
+            "for a target community or domain. Include system architecture, implementation details, and evaluation "
+            "of the system's real-world impact and usability."
+        ),
+        "archetypes": [
+            "System Design & Architecture",
+            "Software Tool Deployment",
+            "Open-Source Framework",
+            "Field Deployment & Validation",
+            "User-Centric System Implementation"
         ],
     },
     "all": {
@@ -658,6 +945,40 @@ Do not include any conversational preamble or markdown code block fences outside
     kw_head = raw_keywords[0].title()
     kw_tail = raw_keywords[1].title() if len(raw_keywords) > 1 else "Contemporary Paradigms"
     focus_str = f" in {target_focus.strip().title()}" if target_focus and target_focus.strip() else ""
+
+    if topic_type == "system_development":
+        return [
+            {
+                "title": f"Development of an AI-Driven {kw_head} System{focus_str}: Architecture, Implementation, and Impact Assessment",
+                "archetype": "System Development",
+                "benefit_summary": f"Designs, builds, and evaluates an applied {kw_head} system that solves {kw_tail} problems for target beneficiaries{focus_str}.",
+                "is_applied_solution": True,
+            },
+            {
+                "title": f"A {kw_head} System for {kw_tail} in {focus_str}: Design, Deployment, and Real-World Validation",
+                "archetype": "System Development",
+                "benefit_summary": f"Develops a concrete {kw_head} system targeting {kw_tail} needs{focus_str}, with deployment and validation.",
+                "is_applied_solution": True,
+            },
+            {
+                "title": f"Engineering a Practical {kw_head} Platform{focus_str}: Implementation, Performance Evaluation, and Community Benefit",
+                "archetype": "System Development",
+                "benefit_summary": f"Builds a practical {kw_head} platform that addresses {kw_tail} needs{focus_str} and demonstrates measurable community benefit.",
+                "is_applied_solution": True,
+            },
+            {
+                "title": f"Building a Scalable {kw_head} Solution{focus_str}: System Architecture, Deployment, and Impact Analysis",
+                "archetype": "System Development",
+                "benefit_summary": f"Designs a scalable {kw_head} solution with system architecture, deployment, and measurable impact{focus_str}.",
+                "is_applied_solution": True,
+            },
+            {
+                "title": f"Designing and Validating an Applied {kw_head} System{focus_str}: Implementation, User Evaluation, and Operational Impact",
+                "archetype": "System Development",
+                "benefit_summary": f"Creates an applied {kw_head} system with implementation, user evaluation, and operational impact metrics{focus_str}.",
+                "is_applied_solution": True,
+            },
+        ]
 
     if topic_type == "applied_solution":
         return [
@@ -984,4 +1305,441 @@ Do not include markdown code fences or commentary outside the JSON. Return valid
         "extracted_gaps": extracted_gaps,
         "topics": topics,
     }
+
+
+def _compute_lexical_anchor(ref: dict[str, Any], topic_title: str) -> dict[str, Any]:
+    """
+    Compute recall-safe multi-field lexical/stem/synonym overlap between a reference and the project title.
+    Returns {lexical_score, title_hits, abstract_hits, journal_hits, matched_terms, has_abstract}.
+    """
+    core_stems, expanded_terms, _ = _expand_topic_terms(topic_title)
+    ref_title = (ref.get("title") or ref.get("raw_text") or "").lower()
+    ref_abstract = (ref.get("abstract") or "").lower()
+    ref_journal = (ref.get("journal") or "").lower()
+
+    title_stems = {_stem_token(w) for w in re.findall(r"[a-z0-9]{2,}", ref_title)}
+    abs_stems = {_stem_token(w) for w in re.findall(r"[a-z0-9]{2,}", ref_abstract)}
+    jrn_stems = {_stem_token(w) for w in re.findall(r"[a-z0-9]{2,}", ref_journal)}
+
+    matched_terms: list[str] = []
+    title_hits = 0
+    abstract_hits = 0
+    journal_hits = 0
+
+    # Evaluate direct meaningful terms + synonym groups cleanly
+    matched_stems: set[str] = set()
+    for term in sorted(expanded_terms):
+        if " " in term:
+            if term in ref_title:
+                title_hits += 1
+                matched_terms.append(term)
+            elif term in ref_abstract:
+                abstract_hits += 1
+                matched_terms.append(term)
+            elif term in ref_journal:
+                journal_hits += 1
+                matched_terms.append(term)
+        else:
+            st = _stem_token(term)
+            if st in matched_stems:
+                continue
+            if st in title_stems or term in title_stems:
+                title_hits += 1
+                matched_stems.add(st)
+                matched_terms.append(term)
+            elif st in abs_stems or term in abs_stems:
+                abstract_hits += 1
+                matched_stems.add(st)
+                matched_terms.append(term)
+            elif st in jrn_stems or term in jrn_stems:
+                journal_hits += 1
+                matched_stems.add(st)
+                matched_terms.append(term)
+
+    denom = max(1, min(len(core_stems), 6))
+    weighted = (title_hits * 2.5) + (abstract_hits * 1.2) + (journal_hits * 0.8)
+    raw_pct = int(min(100, round((weighted / (denom * 2.0)) * 100)))
+
+    return {
+        "lexical_score": raw_pct,
+        "title_hits": title_hits,
+        "abstract_hits": abstract_hits,
+        "journal_hits": journal_hits,
+        "matched_terms": matched_terms[:6],
+        "has_abstract": len(ref_abstract.strip()) > 30,
+    }
+
+
+def analyze_references_relevance(
+    project_title: str,
+    references: list[dict[str, Any]],
+    strictness: str = "recall_first",
+    provider_name: str = "groq",
+    model_name: str = "llama3-8b-8192",
+    progress_callback: Any = None,
+) -> dict[str, Any]:
+    """
+    Two-stage hybrid AI + lexical relevance cleaner for sourced references:
+    1. Evaluates semantic, methodological, theoretical, dataset, and domain relevance
+       against `project_title` in LLM batches so synonyms/foundational papers are NEVER missed.
+    2. Applies recall-safe guardrails (protecting already-cited references, sparse-abstract
+       partial matches, and high-citation foundational works) and falls back cleanly to
+       stem+synonym scoring if the LLM is unavailable.
+    3. Classifies each reference into 'relevant', 'supporting', or 'irrelevant' with
+       clear explanations and a recommended action ('keep', 'review', or 'remove').
+    """
+    import json
+    from services.llm_service import PROVIDER_REGISTRY
+
+    def _emit(event: dict[str, Any]) -> None:
+        if progress_callback is None:
+            return
+        try:
+            progress_callback(event)
+        except Exception:
+            pass
+
+    clean_title = (project_title or "").strip()
+    if not references:
+        return {
+            "project_title": clean_title,
+            "strictness": strictness,
+            "total_count": 0,
+            "summary": {
+                "relevant_count": 0,
+                "supporting_count": 0,
+                "irrelevant_count": 0,
+                "cited_protected_count": 0,
+                "recommended_remove_count": 0,
+            },
+            "results": [],
+        }
+
+    # Pre-compute lexical/stem/synonym anchors for every reference
+    anchors: dict[int, dict[str, Any]] = {}
+    for ref in references:
+        anchors[ref["id"]] = _compute_lexical_anchor(ref, clean_title)
+
+    _emit({
+        "type": "stage",
+        "key": "anchors",
+        "label": "Mapping concept anchors",
+        "detail": f"Matched title words, stems, and synonyms across {len(references)} reference(s).",
+    })
+
+    # Batch LLM semantic evaluation (15 refs per batch)
+    llm_evaluations: dict[int, dict[str, Any]] = {}
+    provider_cls = PROVIDER_REGISTRY.get(provider_name) or PROVIDER_REGISTRY.get("groq")
+    provider = None
+    if provider_cls is not None:
+        try:
+            provider = provider_cls()
+        except Exception:
+            provider = None
+
+    batch_size = 15
+    total_batches = (len(references) + batch_size - 1) // batch_size
+    if provider is not None and clean_title:
+        _emit({
+            "type": "stage",
+            "key": "llm",
+            "label": "AI semantic review",
+            "detail": f"Reviewing {len(references)} reference(s) with {provider_name} ({model_name}) in {total_batches} batch(es).",
+        })
+    else:
+        _emit({
+            "type": "stage",
+            "key": "llm",
+            "label": "AI semantic review",
+            "detail": "AI provider or article title is not available. Using deterministic keyword scoring instead.",
+        })
+
+    if provider is not None and clean_title:
+        for i in range(0, len(references), batch_size):
+            batch_no = i // batch_size + 1
+            batch = references[i : i + batch_size]
+            preview_titles = ", ".join(
+                f"\"{((r.get('title') or r.get('raw_text') or 'Untitled') or 'Untitled')[:55]}\""
+                for r in batch[:3]
+            )
+            _emit({
+                "type": "thinking",
+                "text": (
+                    f"Batch {batch_no}/{total_batches}: sending {len(batch)} reference(s) to the AI to score "
+                    f"relevance to the title. Checking synonyms, methods, datasets, and domain fit. "
+                    f"Includes: {preview_titles}{' ...' if len(batch) > 3 else ''}"
+                ),
+            })
+            ref_lines = []
+            for r in batch:
+                abs_snippet = (r.get("abstract") or "").strip()
+                if len(abs_snippet) > 450:
+                    abs_snippet = abs_snippet[:450] + "..."
+                authors_str = ", ".join((r.get("authors") or [])[:2]) or "Unknown"
+                ref_lines.append(
+                    f"ID={r['id']} | Title: {r.get('title') or r.get('raw_text') or 'Untitled'} | "
+                    f"Year: {r.get('year') or 'n.d.'} | Journal: {r.get('journal') or 'N/A'} | "
+                    f"Citations: {r.get('citation_count', 0)} | Authors: {authors_str}\n"
+                    f"Abstract: {abs_snippet or 'N/A (no abstract metadata stored)'}"
+                )
+            refs_block = "\n\n".join(ref_lines)
+
+            prompt = f"""You are a Senior Academic Peer Reviewer auditing a reference list for relevance to an article title.
+
+Target Article Title:
+"{clean_title}"
+
+CRITICAL RECALL-FIRST RULE:
+Do NOT miss important references! A paper IS relevant or supporting if it covers:
+- The exact topic, population, or system in the title, OR
+- Synonyms, acronyms, or variant academic terminology for the title's concepts, OR
+- Core methodology, algorithms, evaluation benchmarks, clinical/field protocols, datasets, or foundational theory needed to build or compare the study, OR
+- Regulatory, ethical, or contextual background directly relevant to the target domain.
+
+Mark a paper "irrelevant" ONLY if it clearly belongs to an unrelated field/population, is a homonym collision (e.g., wrong meaning of an ambiguous word), or adds zero credible scholarly connection to the title.
+If a paper has "N/A (no abstract metadata stored)" and its title has a plausible link to the domain/method, mark it "supporting" (45-65) rather than discarding a potentially crucial source.
+
+References to evaluate:
+{refs_block}
+
+For EVERY ID listed above, return a JSON array of objects with:
+- "id": integer ID exactly as given
+- "relevance_score": integer 0-100 (70-100 = relevant, 45-69 = supporting, 0-44 = irrelevant)
+- "verdict": "relevant" | "supporting" | "irrelevant"
+- "reason": 1 concise sentence explaining why this paper is directly relevant, supporting background, or off-topic.
+- "matched_concepts": array of 1-3 short concept tags connecting it to the title (or [] if irrelevant).
+
+Respond with strictly valid JSON array only. No markdown fences or extra text.
+"""
+            try:
+                raw = provider.generate(prompt=prompt, model=model_name, stream=False)
+                clean_json = re.sub(r"^```(?:json)?\s*", "", raw.strip(), flags=re.MULTILINE)
+                clean_json = re.sub(r"```\s*$", "", clean_json.strip(), flags=re.MULTILINE).strip()
+                parsed = json.loads(clean_json)
+                if isinstance(parsed, list):
+                    scored_items = []
+                    for item in parsed:
+                        if isinstance(item, dict) and item.get("id") is not None:
+                            try:
+                                rid = int(item["id"])
+                                llm_evaluations[rid] = item
+                                scored_items.append(item)
+                            except (ValueError, TypeError):
+                                continue
+                    if scored_items:
+                        highlights = "; ".join(
+                            f"ID {it.get('id')} -> {str(it.get('verdict') or 'unknown')} ({it.get('relevance_score', '?')}%)"
+                            for it in scored_items[:4]
+                        )
+                        _emit({
+                            "type": "thinking",
+                            "text": (
+                                f"Batch {batch_no}/{total_batches}: AI returned {len(scored_items)} score(s). "
+                                f"{highlights}{' ...' if len(scored_items) > 4 else ''}"
+                            ),
+                        })
+                    else:
+                        _emit({
+                            "type": "thinking",
+                            "text": f"Batch {batch_no}/{total_batches}: AI response had no usable scores. Falling back to keyword scoring for these references.",
+                        })
+                else:
+                    _emit({
+                        "type": "thinking",
+                        "text": f"Batch {batch_no}/{total_batches}: AI response was not a JSON list. Falling back to keyword scoring for these references.",
+                    })
+            except Exception as exc:
+                _emit({
+                    "type": "thinking",
+                    "text": (
+                        f"Batch {batch_no}/{total_batches}: AI review failed ({type(exc).__name__}). "
+                        "Using deterministic keyword scoring for these references."
+                    ),
+                })
+                continue
+
+    # Reconcile LLM + Lexical Anchors + Recall-Safe Guardrails
+    _emit({
+        "type": "stage",
+        "key": "guardrails",
+        "label": "Applying recall-safe decisions",
+        "detail": "Checking cited references, sparse abstracts, and high-citation foundational papers before any removal.",
+    })
+
+    results: list[dict[str, Any]] = []
+    decision_notes_emitted = 0
+    relevant_count = 0
+    supporting_count = 0
+    irrelevant_count = 0
+    cited_protected_count = 0
+    recommended_remove_count = 0
+
+    for ref in references:
+        rid = ref["id"]
+        anchor = anchors[rid]
+        llm_item = llm_evaluations.get(rid)
+        is_cited = bool(ref.get("is_cited_in_manuscript"))
+        cit_count = int(ref.get("citation_count") or 0)
+
+        if llm_item:
+            try:
+                score = max(0, min(100, int(llm_item.get("relevance_score", 50))))
+            except (ValueError, TypeError):
+                score = 50
+            verdict = str(llm_item.get("verdict", "")).lower().strip()
+            reason = str(llm_item.get("reason", "")).strip()
+            matched_concepts = [
+                str(c).strip() for c in (llm_item.get("matched_concepts") or []) if str(c).strip()
+            ]
+            evaluation_source = "llm_hybrid"
+
+            # Recall-safe guardrails so important references are never lost
+            if not anchor["has_abstract"] and (anchor["title_hits"] >= 1 or anchor["journal_hits"] >= 1) and score < 50:
+                score = 54
+                verdict = "supporting"
+                reason = (
+                    f"{reason} (Kept as Supporting: limited abstract metadata, shares title/venue terms: "
+                    f"{', '.join(anchor['matched_terms'][:3])})"
+                ).strip()
+            elif (
+                strictness == "recall_first"
+                and cit_count >= 100
+                and (anchor["title_hits"] + anchor["abstract_hits"]) >= 1
+                and 30 <= score < 48
+            ):
+                score = 52
+                verdict = "supporting"
+                reason = f"{reason} (Protected as Supporting: high-citation work with domain concept overlap)"
+            elif anchor["title_hits"] >= 3 and score < 50:
+                score = max(score, 58)
+                verdict = "supporting"
+                reason = f"{reason} (Elevated by strong multi-term title match)"
+        else:
+            # Deterministic lexical/stem/synonym fallback
+            score = anchor["lexical_score"]
+            # If no abstract, be generous on partial title match so important refs aren't purged
+            if not anchor["has_abstract"] and anchor["title_hits"] >= 1:
+                score = max(score, 55)
+            # Small boost for seminal papers with at least 1 hit
+            if cit_count >= 100 and (anchor["title_hits"] + anchor["abstract_hits"]) >= 1:
+                score = max(score, 55)
+
+            matched_concepts = anchor["matched_terms"]
+            evaluation_source = "lexical_semantic_fallback"
+            if score >= 65:
+                verdict = "relevant"
+                reason = f"Strong title/abstract concept overlap ({', '.join(matched_concepts[:3]) or 'core domain terms'})."
+            elif score >= 40:
+                verdict = "supporting"
+                reason = (
+                    f"Partial or supporting domain overlap ({', '.join(matched_concepts[:3]) or 'adjacent terminology'})."
+                    if matched_concepts
+                    else "Limited abstract metadata; retained for manual review."
+                )
+            else:
+                verdict = "irrelevant"
+                reason = "Minimal lexical or conceptual overlap with the target article title."
+
+        # Normalize verdict from final score if LLM omitted/mismatched verdict
+        if verdict not in ("relevant", "supporting", "irrelevant"):
+            verdict = "relevant" if score >= 70 else ("supporting" if score >= 45 else "irrelevant")
+
+        # Determine recommended_action based on strictness and citation protection
+        if is_cited:
+            recommended_action = "keep"
+            cited_protected_count += 1
+            if verdict == "irrelevant":
+                reason = f"{reason} [Protected: already cited in manuscript draft]"
+        elif strictness == "strict":
+            if score >= 68:
+                recommended_action = "keep"
+            else:
+                recommended_action = "remove"
+                recommended_remove_count += 1
+        elif strictness == "balanced":
+            if score >= 65:
+                recommended_action = "keep"
+            elif score >= 48:
+                recommended_action = "review"
+            else:
+                recommended_action = "remove"
+                recommended_remove_count += 1
+        else:  # recall_first (default: never miss important supporting papers)
+            if score >= 45 or verdict in ("relevant", "supporting"):
+                recommended_action = "keep"
+            else:
+                recommended_action = "remove"
+                recommended_remove_count += 1
+
+        if decision_notes_emitted < 30:
+            ref_title = (ref.get("title") or ref.get("raw_text") or "Untitled Reference") or "Untitled Reference"
+            short_title = ref_title[:70] + ("..." if len(ref_title) > 70 else "")
+            if is_cited and verdict == "irrelevant":
+                _emit({
+                    "type": "thinking",
+                    "text": f"Guardrail: \"{short_title}\" looks off-topic, but it stays because the manuscript already cites it.",
+                })
+                decision_notes_emitted += 1
+            elif recommended_action == "remove":
+                _emit({
+                    "type": "thinking",
+                    "text": f"Decision: \"{short_title}\" -> {score}% {verdict} -> remove. {reason}",
+                })
+                decision_notes_emitted += 1
+
+        if verdict == "relevant":
+            relevant_count += 1
+        elif verdict == "supporting":
+            supporting_count += 1
+        else:
+            irrelevant_count += 1
+
+        results.append(
+            {
+                "id": rid,
+                "title": ref.get("title") or ref.get("raw_text") or "Untitled Reference",
+                "authors": ref.get("authors") or [],
+                "year": ref.get("year"),
+                "journal": ref.get("journal") or "",
+                "doi": ref.get("doi"),
+                "url": ref.get("url") or "",
+                "formatted_apa": ref.get("formatted_apa") or "",
+                "citation_count": cit_count,
+                "relevance_score": score,
+                "verdict": verdict,
+                "reason": reason,
+                "matched_concepts": matched_concepts or anchor["matched_terms"],
+                "is_cited_in_manuscript": is_cited,
+                "recommended_action": recommended_action,
+                "evaluation_source": evaluation_source,
+            }
+        )
+
+    # Sort highest relevance first so most valuable references appear at the top
+    results.sort(key=lambda item: (item["relevance_score"], 1 if item["is_cited_in_manuscript"] else 0), reverse=True)
+
+    _emit({
+        "type": "stage",
+        "key": "summary",
+        "label": "Building final report",
+        "detail": (
+            f"{relevant_count} relevant, {supporting_count} supporting, {irrelevant_count} irrelevant. "
+            f"{recommended_remove_count} marked for removal."
+        ),
+    })
+
+    return {
+        "project_title": clean_title,
+        "strictness": strictness,
+        "total_count": len(results),
+        "summary": {
+            "relevant_count": relevant_count,
+            "supporting_count": supporting_count,
+            "irrelevant_count": irrelevant_count,
+            "cited_protected_count": cited_protected_count,
+            "recommended_remove_count": recommended_remove_count,
+        },
+        "results": results,
+    }
+
 

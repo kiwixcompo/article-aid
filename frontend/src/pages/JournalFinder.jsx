@@ -192,20 +192,23 @@ export default function JournalFinder() {
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-6 md:p-8 space-y-6">
+    <div className="max-w-6xl mx-auto p-4 sm:p-6 md:p-8 space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2.5">
-          <Award className="text-indigo-600" size={26} />
-          <span>Journal Finder & Acceptance Fit</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1F2B] block mb-1">
+          Publication Targeting &amp; Fit
+        </span>
+        <h1 className="font-editorial text-xl sm:text-2xl lg:text-[28px] font-bold text-[#1C1B18] flex items-center gap-2.5 leading-snug">
+          <Award className="text-indigo-600 shrink-0" size={24} />
+          <span>Journal Finder &amp; Acceptance Fit</span>
         </h1>
-        <p className="text-sm text-gray-600 mt-1">
+        <p className="text-xs sm:text-sm text-gray-600 mt-1">
           Discover matching journals by article title, filter in real time by cost (Free/Paid), Quartile (Q1–Q4),
           Immediacy Index, and AI policy, and check your manuscript&apos;s acceptance fit.
         </p>
       </div>
 
       {/* Search Bar */}
-      <form onSubmit={handleFindJournals} className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs space-y-4">
+      <form onSubmit={handleFindJournals} className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div>
             <label className="block text-xs font-bold text-gray-700 mb-1">Select Existing Article</label>
@@ -228,18 +231,18 @@ export default function JournalFinder() {
           </div>
           <div className="md:col-span-2">
             <label className="block text-xs font-bold text-gray-700 mb-1">Article Title / Topic</label>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 value={customTitle}
                 onChange={(e) => setCustomTitle(e.target.value)}
                 placeholder="Enter article title..."
-                className="flex-1 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 min-w-0 border border-gray-300 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               <button
                 type="submit"
                 disabled={loading || !customTitle.trim()}
-                className="flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs disabled:opacity-50"
+                className="flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs disabled:opacity-50 shrink-0"
               >
                 {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
                 <span>Find Journals</span>
@@ -335,7 +338,7 @@ export default function JournalFinder() {
       {journals.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Filtered Journal List */}
-          <div className="lg:col-span-6 space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+          <div className="lg:col-span-6 space-y-2.5 lg:max-h-[65vh] lg:overflow-y-auto lg:pr-1">
             {filteredJournals.map((j, idx) => {
               const isSelected = selectedJournal?.journal_name === j.journal_name;
               return (
@@ -406,7 +409,7 @@ export default function JournalFinder() {
                 {/* Requirements */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2 text-xs">
                   <div className="font-bold text-slate-800">Submission Requirements</div>
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                     <div><span className="text-slate-500">Citation Style:</span> <strong>{selectedJournal.citation_style}</strong></div>
                     <div><span className="text-slate-500">Word Limit:</span> <strong>{selectedJournal.word_limit?.toLocaleString()} words</strong></div>
                     <div><span className="text-slate-500">Abstract Limit:</span> <strong>{selectedJournal.abstract_limit} words</strong></div>

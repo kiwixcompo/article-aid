@@ -122,15 +122,15 @@ export default function ArticleCleanerModal({
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6">
       <div className="bg-white rounded-2xl w-full max-w-5xl max-h-[92vh] shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300">
-              <Sparkles size={20} />
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white flex items-start sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+              <Sparkles size={19} />
             </div>
-            <div>
-              <h2 className="text-base font-bold flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="font-editorial text-base sm:text-lg font-bold flex flex-wrap items-center gap-2 leading-snug">
                 <span>Article Cleaner &amp; Publication Polish</span>
-                <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-400/40 text-indigo-200">
+                <span className="text-[10px] font-sans font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-500/30 border border-indigo-400/40 text-indigo-200">
                   4-Stage Verification
                 </span>
               </h2>
@@ -142,14 +142,14 @@ export default function ArticleCleanerModal({
           <button
             onClick={onClose}
             disabled={applying}
-            className="text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition"
+            className="text-slate-300 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition shrink-0"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5 bg-slate-50/60">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-5 bg-slate-50/60">
           {/* Cleaner Configuration */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs space-y-3">
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -198,7 +198,7 @@ export default function ArticleCleanerModal({
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 mb-1">Max Passes</label>
                   <input

@@ -12,8 +12,10 @@ PATTERNS: list[tuple[str, str, float]] = [
     ("not_only", r"\bnot only\b.{0,100}\b(?:but|also)\b", 0.8),
     ("just_as_so_too", r"\bjust as\b.{0,160}\bso (?:too|do|can|does|is)\b", 1.0),
     ("em_dash", r"—", 0.5),
-    ("ai_vocab", r"\b(?:delve[sd]?|tapestry|testament|realm|pivotal|underscore[sd]?|intricate|foster(?:s|ed|ing)?|leverag\w+|resonate[sd]?|seamless\w*|navigat(?:e|es|ing) the)\b", 0.7),
-    ("stock_phrase", r"\b(?:it(?:'s| is) worth noting|in today(?:'s)?|at the end of the day|it(?:'s| is) important to (?:note|remember))\b", 1.0),
+    ("ai_vocab", r"\b(?:delve[sd]?|tapestry|testament|realm|pivotal|underscore[sd]?|intricate|foster(?:s|ed|ing)?|leverag\w+|resonate[sd]?|seamless\w*|navigat(?:e|es|ing) the|multifaceted|paramount|cutting-edge)\b", 0.7),
+    ("stock_phrase", r"\b(?:it(?:'s| is) worth noting|in today(?:'s)?|at the end of the day|it(?:'s| is) important to (?:note|remember)|paves? the way|in the ever-evolving)\b", 1.0),
+    ("participial_tail", r",\s+(?:highlighting|underscoring|demonstrating|emphasizing|showcasing|paving the way|thereby ensuring|further illustrating)\b[^.;:!?]{4,140}[.!?]$", 0.7),
+    ("para_stock_opener", r"^(?:Moreover|Furthermore|Additionally|In conclusion|In summary),\s+", 0.6),
     ("aphorism", r"\b(?:is|are) not (?:a |an |the )?[^.]{0,50}\.\s+It(?:'s| is) [^.]{0,60}\.$", 1.0),
 ]
 _COMPILED = [(k, re.compile(p, re.I | re.S), w) for k, p, w in PATTERNS]

@@ -27,8 +27,9 @@
 
 /* TipTap editor styles tuned for comfortable scholarly reading & composing */
 .tiptap-editor .ProseMirror {
-  @apply outline-none min-h-[280px] p-4 leading-[1.75] text-[15px] text-[#1C1B18];
+  @apply outline-none min-h-[260px] sm:min-h-[280px] p-2.5 sm:p-4 leading-[1.75] text-[14.5px] sm:text-[15px] text-[#1C1B18];
   font-family: 'Newsreader', Georgia, 'Times New Roman', serif;
+  overflow-wrap: anywhere;
 }
 
 .tiptap-editor .ProseMirror p {
@@ -40,16 +41,16 @@
   @apply text-stone-400 pointer-events-none float-left h-0 italic;
 }
 
-.tiptap-editor .ProseMirror h1 { @apply text-2xl font-semibold mb-3 font-editorial; }
-.tiptap-editor .ProseMirror h2 { @apply text-xl font-semibold mb-2.5 font-editorial; }
-.tiptap-editor .ProseMirror h3 { @apply text-lg font-medium mb-2 font-editorial; }
-.tiptap-editor .ProseMirror ul { @apply list-disc pl-6 mb-3; }
-.tiptap-editor .ProseMirror ol { @apply list-decimal pl-6 mb-3; }
-.tiptap-editor .ProseMirror blockquote { @apply border-l-2 border-[#7A1F2B]/40 pl-4 italic text-stone-700; }
+.tiptap-editor .ProseMirror h1 { @apply text-xl sm:text-2xl font-semibold mb-3 font-editorial; }
+.tiptap-editor .ProseMirror h2 { @apply text-lg sm:text-xl font-semibold mb-2.5 font-editorial; }
+.tiptap-editor .ProseMirror h3 { @apply text-base sm:text-lg font-medium mb-2 font-editorial; }
+.tiptap-editor .ProseMirror ul { @apply list-disc pl-5 sm:pl-6 mb-3; }
+.tiptap-editor .ProseMirror ol { @apply list-decimal pl-5 sm:pl-6 mb-3; }
+.tiptap-editor .ProseMirror blockquote { @apply border-l-2 border-[#7A1F2B]/40 pl-3 sm:pl-4 italic text-stone-700; }
 .tiptap-editor .ProseMirror strong { @apply font-semibold; }
 .tiptap-editor .ProseMirror em { @apply italic; }
 .tiptap-editor .ProseMirror table {
-  @apply w-full border-collapse my-4 text-sm;
+  @apply w-full border-collapse my-4 text-xs sm:text-sm block overflow-x-auto max-w-full;
 }
 .tiptap-editor .ProseMirror th,
 .tiptap-editor .ProseMirror td {

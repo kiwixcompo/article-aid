@@ -37,22 +37,22 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="p-8 md:p-10 max-w-5xl mx-auto space-y-8">
+    <div className="p-4 sm:p-8 md:p-10 max-w-5xl mx-auto space-y-6 sm:space-y-8">
       {/* Editorial Desk Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E6E2D8]">
         <div>
           <p className="text-[11px] uppercase tracking-[0.14em] text-[#6B6860] font-semibold">
             Editorial Manuscript Desk
           </p>
-          <h1 className="text-3xl font-editorial font-semibold text-[#1C1B18] mt-1 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-editorial font-semibold text-[#1C1B18] mt-1 tracking-tight">
             Manuscripts &amp; Working Papers
           </h1>
-          <p className="text-sm text-[#6B6860] mt-1">
+          <p className="text-xs sm:text-sm text-[#6B6860] mt-1">
             Workflow: Discover Topic → Target Journal &amp; Headings → Collect Verified References → Compose
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             onClick={() => navigate('/thesis')}
             className="flex items-center gap-1.5 border border-[#D8D3C8] bg-white hover:bg-[#F3F0EA] text-[#1C1B18] rounded-md px-3.5 py-2 text-xs font-medium transition-colors"
@@ -85,7 +85,7 @@ export default function Dashboard() {
           <p className="text-xs text-[#6B6860] max-w-md mx-auto">
             Start by defining a research topic, choosing your target journal and headings, and collecting verified references before composing.
           </p>
-          <div className="pt-2 flex justify-center gap-3">
+          <div className="pt-2 flex flex-wrap justify-center gap-3">
             <button
               onClick={() => navigate('/projects/new')}
               className="inline-flex items-center gap-1.5 bg-[#7A1F2B] hover:bg-[#611722] text-white rounded-md px-4 py-2 text-xs font-medium transition-colors"
@@ -121,7 +121,7 @@ export default function Dashboard() {
                   <button
                     onClick={(e) => handleDelete(e, project.id)}
                     disabled={deleting === project.id}
-                    className="opacity-0 group-hover:opacity-100 text-[#9E998E] hover:text-[#7A1F2B] transition-all p-1"
+                    className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 text-[#9E998E] hover:text-[#7A1F2B] transition-all p-1 shrink-0"
                     title="Delete manuscript"
                   >
                     {deleting === project.id ? (

@@ -197,20 +197,23 @@ export default function GrammarChecker() {
   const editorTypography = 'font-sans text-sm leading-relaxed p-4 whitespace-pre-wrap break-words [scrollbar-gutter:stable]';
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-slate-200 gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <SpellCheck className="text-indigo-600" size={26} />
-            Grammar &amp; Tone Checker
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1F2B] block mb-1">
+            Academic Copy-Editing
+          </span>
+          <h1 className="font-editorial text-xl sm:text-2xl lg:text-[28px] font-bold text-[#1C1B18] flex items-center gap-2 leading-snug">
+            <SpellCheck className="text-indigo-600 shrink-0" size={24} />
+            <span>Grammar &amp; Tone Checker</span>
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Hybrid checking: fast rules for instant fixes, plus an optional AI pass for context-dependent errors and tone.
           </p>
         </div>
         <div className="flex items-center gap-4">
-          <div className="text-right">
+          <div className="md:text-right">
             <span className="text-xs text-slate-500 block">Writing score</span>
             <span className={`text-3xl font-black ${scoreColor}`}>{result ? result.score : '--'}</span>
           </div>

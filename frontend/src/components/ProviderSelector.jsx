@@ -134,10 +134,10 @@ export default function ProviderSelector({ value, onChange }) {
   };
 
   return (
-    <div className="flex flex-nowrap items-center gap-1 min-w-0">
+    <div className="flex flex-wrap items-center gap-1.5 min-w-0">
       {/* Provider + recommendation hover group */}
       <div
-        className="relative flex items-center"
+        className="relative flex items-center shrink-0"
         onMouseEnter={() => setShowRecCard(true)}
         onMouseLeave={() => setShowRecCard(false)}
       >
@@ -145,9 +145,7 @@ export default function ProviderSelector({ value, onChange }) {
           <select
             value={provider}
             onChange={handleProviderChange}
-            onFocus={() => setShowRecCard(true)}
-            onBlur={() => setShowRecCard(false)}
-            className="appearance-none border border-[#D8D3C8] hover:border-[#7A1F2B]/50 rounded-md pl-2 pr-5 py-1 text-[11px] bg-white text-[#1C1B18] font-medium focus:outline-none focus:ring-1 focus:ring-[#7A1F2B] shadow-2xs max-w-[108px] truncate cursor-pointer"
+            className="appearance-none border border-[#D8D3C8] hover:border-[#7A1F2B]/50 rounded-md pl-2 pr-5 py-1 text-[11px] bg-white text-[#1C1B18] font-medium focus:outline-none focus:ring-1 focus:ring-[#7A1F2B] shadow-2xs max-w-[140px] sm:max-w-[170px] truncate cursor-pointer"
             title={`${currentProvider.label} — hover for model recommendations`}
           >
             {PROVIDERS.map((p) => (
@@ -163,7 +161,7 @@ export default function ProviderSelector({ value, onChange }) {
         </div>
 
         {showRecCard && currentProvider.recommendation && (
-          <div className="absolute left-0 top-full pt-1.5 z-50 w-80 sm:w-96">
+          <div className="hidden md:block absolute left-0 top-full pt-1.5 z-50 w-80 lg:w-96 max-w-[calc(100vw-2rem)]">
             <div className="bg-[#FCFBF8] border border-[#D8D3C8] rounded-xl shadow-xl p-3.5 text-left space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div>
@@ -304,11 +302,11 @@ export default function ProviderSelector({ value, onChange }) {
       </div>
 
       {/* Model dropdown */}
-      <div className="relative">
+      <div className="relative shrink-0">
         <select
           value={effectiveModels.includes(model) ? model : effectiveModels[0]}
           onChange={handleModelChange}
-          className="appearance-none border border-[#D8D3C8] hover:border-[#7A1F2B]/50 rounded-md pl-2 pr-5 py-1 text-[11px] bg-white text-[#1C1B18] focus:outline-none focus:ring-1 focus:ring-[#7A1F2B] shadow-2xs max-w-[130px] xl:max-w-[155px] truncate cursor-pointer"
+          className="appearance-none border border-[#D8D3C8] hover:border-[#7A1F2B]/50 rounded-md pl-2 pr-5 py-1 text-[11px] bg-white text-[#1C1B18] focus:outline-none focus:ring-1 focus:ring-[#7A1F2B] shadow-2xs max-w-[145px] sm:max-w-[175px] truncate cursor-pointer"
           title={`Model: ${model}${liveModels?.length ? ' (live from account)' : ''}`}
         >
           {effectiveModels.map((m) => (

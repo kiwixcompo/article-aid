@@ -27,6 +27,7 @@ from services import drafting_service
 from services.llm_service import PROVIDER_REGISTRY
 from services.pre_ai_guard import (
     ensure_human_written,
+    enforce_clean_human_onset,
     get_background_status,
     set_background_status,
     run_background_verification_task,
@@ -165,17 +166,31 @@ async def _apply_or_queue_human_guard(
     target_ai_percent: float,
     background_tasks: BackgroundTasks,
 ) -> tuple[str, dict]:
-    """Clean prose and run or queue Pre-2016 ZeroGPT verification/refinement."""
+    """Clean prose, enforce clean human onset cadence, and run or queue ZeroGPT verification."""
     is_refs = drafting_service.is_references_section(section_name)
-    content = raw_content if is_refs else repair_markdown_tables(_clean_generated_prose(raw_content))
+    onset_meta = {"onset_sanitized": False, "onset_rewritten": False}
+    if is_refs:
+        content = raw_content
+    else:
+        content, onset_meta = await run_in_threadpool(
+            enforce_clean_human_onset,
+            text=raw_content,
+            section_name=section_name,
+            provider_name=provider_name,
+            model=model,
+            api_key=api_key,
+            allow_llm_rewrite=bool(verify_human and not verify_in_background),
+        )
     guard_meta = {
         "zerogpt": None,
         "ai_percent": None,
         "verified": False,
-        "refined": False,
+        "refined": bool(onset_meta.get("onset_sanitized") or onset_meta.get("onset_rewritten")),
         "refinement_log": [],
         "fallback_used": False,
         "background_verification": "skipped",
+        "onset_sanitized": bool(onset_meta.get("onset_sanitized")),
+        "onset_rewritten": bool(onset_meta.get("onset_rewritten")),
     }
 
     if verify_human and not is_refs and content.strip():
@@ -238,6 +253,12 @@ async def _apply_or_queue_human_guard(
 # Endpoints
 # ---------------------------------------------------------------------------
 
+@router.get("/style-guide")
+async def get_science_tech_style_guide():
+    """Return the section-by-section Science & Technology writing excellence guide."""
+    return drafting_service.get_style_guide_payload()
+
+
 @router.post("/outline")
 async def generate_outline(req: OutlineRequest, db: AsyncSession = Depends(get_db)):
     """
@@ -255,15 +276,35 @@ async def generate_outline(req: OutlineRequest, db: AsyncSession = Depends(get_d
         journal_profile=journal_profile,
         references=references,
     )
+    cit_style = journal_profile.get("citation_style", "APA")
+    field = drafting_service._infer_field(journal_profile, project.title)
+    paper_type = drafting_service._infer_paper_type(project.title, "Outline", topic_desc, "")
+    voice = drafting_service._infer_voice_profile(journal_profile.get("journal_name", ""), field, paper_type, "")
+    system_directive = drafting_service.get_universal_system_directive(
+        section_name="",
+        citation_style=cit_style,
+        voice_profile=voice,
+        field=field,
+    )
 
     try:
-        outline_text = await run_in_threadpool(
-            provider.generate,
-            prompt=prompt,
-            model=req.model,
-            stream=False,
-            api_key=req.api_key,
-        )
+        try:
+            outline_text = await run_in_threadpool(
+                provider.generate,
+                prompt=prompt,
+                model=req.model,
+                stream=False,
+                api_key=req.api_key,
+                system=system_directive,
+            )
+        except TypeError:
+            outline_text = await run_in_threadpool(
+                provider.generate,
+                prompt=prompt,
+                model=req.model,
+                stream=False,
+                api_key=req.api_key,
+            )
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     except ConnectionError as ce:
@@ -330,6 +371,7 @@ async def draft_section(
         profile_copy["word_limits"] = wl
         journal_profile = profile_copy
 
+    article_title_val = req.article_title or (project.title if project else "")
     prompt = drafting_service.build_section_prompt(
         section_name=section.name,
         journal_profile=journal_profile,
@@ -337,22 +379,45 @@ async def draft_section(
         references=references,
         user_notes=section.notes or "",
         tone=req.tone,
-        article_title=req.article_title or (project.title if project else ""),
+        article_title=article_title_val,
         focus_directives=req.focus_directives or "",
         remove_directives=req.remove_directives or "",
         replace_directives=req.replace_directives or "",
+    )
+    cit_style = journal_profile.get("citation_style", "APA")
+    field = drafting_service._infer_field(journal_profile, article_title_val)
+    paper_type = drafting_service._infer_paper_type(
+        article_title_val, section.name, section.notes or "", req.focus_directives or ""
+    )
+    voice = drafting_service._infer_voice_profile(
+        journal_profile.get("journal_name", ""), field, paper_type, req.tone
+    )
+    system_directive = drafting_service.get_universal_system_directive(
+        section_name=section.name,
+        citation_style=cit_style,
+        voice_profile=voice,
+        field=field,
     )
 
     provider = _get_provider(req.provider)
 
     if req.stream:
         try:
-            generator = provider.generate(
-                prompt=prompt,
-                model=req.model,
-                stream=True,
-                api_key=req.api_key,
-            )
+            try:
+                generator = provider.generate(
+                    prompt=prompt,
+                    model=req.model,
+                    stream=True,
+                    api_key=req.api_key,
+                    system=system_directive,
+                )
+            except TypeError:
+                generator = provider.generate(
+                    prompt=prompt,
+                    model=req.model,
+                    stream=True,
+                    api_key=req.api_key,
+                )
         except ValueError as ve:
             raise HTTPException(status_code=400, detail=str(ve))
         except ConnectionError as ce:
@@ -377,6 +442,7 @@ async def draft_section(
                 stream=False,
                 api_key=req.api_key,
                 temperature=0.8,
+                system=system_directive,
             )
         except TypeError:
             raw_content = await run_in_threadpool(
@@ -450,18 +516,31 @@ async def revise_section(
         )
 
     target_limit = req.word_limit or section.word_limit or 800
+    article_title_val = req.article_title or (project.title if project else "")
     prompt = drafting_service.build_revision_prompt(
         action=req.action,
         current_text=req.current_text,
         section_name=section.name,
         journal_profile=journal_profile,
         references=references,
-        article_title=req.article_title or (project.title if project else ""),
+        article_title=article_title_val,
         target_limit=target_limit,
         user_notes=req.user_notes or section.notes or "",
         focus_directives=req.focus_directives or "",
         remove_directives=req.remove_directives or "",
         replace_directives=req.replace_directives or "",
+    )
+    cit_style = journal_profile.get("citation_style", "APA")
+    field = drafting_service._infer_field(journal_profile, article_title_val)
+    paper_type = drafting_service._infer_paper_type(
+        article_title_val, section.name, req.user_notes or section.notes or "", req.focus_directives or ""
+    )
+    voice = drafting_service._infer_voice_profile(journal_profile.get("journal_name", ""), field, paper_type, "")
+    system_directive = drafting_service.get_universal_system_directive(
+        section_name=section.name,
+        citation_style=cit_style,
+        voice_profile=voice,
+        field=field,
     )
 
     provider = _get_provider(req.provider)
@@ -474,6 +553,7 @@ async def revise_section(
                 stream=False,
                 api_key=req.api_key,
                 temperature=0.8,
+                system=system_directive,
             )
         except TypeError:
             raw_content = await run_in_threadpool(

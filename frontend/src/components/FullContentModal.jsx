@@ -589,15 +589,15 @@ export default function FullContentModal({
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 animate-in fade-in duration-200">
       <div className="bg-white w-full max-w-6xl h-[94vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-gray-200">
         {/* Top Control Bar */}
-        <div className="px-5 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-3.5 sm:px-5 py-3 border-b border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
               <BookOpen size={17} />
             </div>
-            <div>
-              <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 className="font-editorial text-sm sm:text-base font-bold text-[#1C1B18] flex flex-wrap items-center gap-2 leading-snug">
                 <span>Full Manuscript Preview</span>
-                <span className="text-[11px] font-semibold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-sans font-semibold bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full">
                   {committedSections.length}/{sections.length} Sections Committed
                 </span>
               </h2>

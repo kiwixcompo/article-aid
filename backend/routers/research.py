@@ -42,8 +42,17 @@ class AutoResearchRequest(BaseModel):
     project_id: int
     title: str = ""
     query: Optional[str] = None
-    limit: int = 12
+    limit: int = 25
     page: Optional[int] = 1
+    year_from: Optional[int] = None
+    year_to: Optional[int] = None
+    fetch_all: bool = False
+
+
+class DiscoverCountRequest(BaseModel):
+    project_id: int
+    title: str = ""
+    query: Optional[str] = None
     year_from: Optional[int] = None
     year_to: Optional[int] = None
 
@@ -220,16 +229,68 @@ async def get_trend_research_ideas(req: TrendIdeasRequest):
     return result
 
 
+@router.post("/discover-count")
+async def discover_publication_count(req: DiscoverCountRequest, db: AsyncSession = Depends(get_db)):
+    """
+    Step 1 of literature sourcing: check and announce how many articles/publications
+    match the query and optional year range before the author chooses to proceed.
+    """
+    project = await db.get(Project, req.project_id)
+    if not project:
+        raise HTTPException(status_code=404, detail=f"Project {req.project_id} not found.")
+
+    search_title = req.title.strip() or project.title
+    if not search_title and not (req.query and req.query.strip()):
+        raise HTTPException(status_code=422, detail="Title or search query is required.")
+
+    existing_stmt = select(Reference).where(Reference.project_id == req.project_id)
+    existing_refs = (await db.execute(existing_stmt)).scalars().all()
+
+    discovery = await run_in_threadpool(
+        research_service.discover_publication_counts,
+        title=search_title,
+        query=req.query,
+        year_from=req.year_from,
+        year_to=req.year_to,
+    )
+
+    counts = discovery["counts"]
+    total = counts["total_found"]
+    range_label = ""
+    if req.year_from is not None and req.year_to is not None:
+        range_label = f" within {req.year_from}–{req.year_to}"
+    elif req.year_from is not None:
+        range_label = f" from {req.year_from} onward"
+    elif req.year_to is not None:
+        range_label = f" up to {req.year_to}"
+
+    announcement = (
+        f"Found {total:,} publications matching \"{discovery['search_query']}\"{range_label} "
+        f"(OpenAlex: {counts['openalex']:,}, Semantic Scholar: {counts['semantic_scholar']:,}, arXiv: {counts['arxiv']:,})."
+    )
+
+    return {
+        "project_id": req.project_id,
+        "title": search_title,
+        "search_query": discovery["search_query"],
+        "year_from": req.year_from,
+        "year_to": req.year_to,
+        "has_year_range": discovery["has_year_range"],
+        "counts": counts,
+        "already_saved_count": len(existing_refs),
+        "announcement": announcement,
+    }
+
+
 @router.post("/auto-research")
 async def auto_research(req: AutoResearchRequest, db: AsyncSession = Depends(get_db)):
     """
     Autonomous deep research on an article title or specific query:
     1. Fetches real peer-reviewed papers from OpenAlex + Semantic Scholar + arXiv.
-    2. Excludes existing project references and pages dynamically.
-    3. Extracts full metadata, abstracts, and verified direct URLs.
-    4. Auto-formats citations (APA, MLA, Vancouver, IEEE) with direct links.
-    5. Automatically saves new papers to the project's Reference ledger in SQLite.
-    6. Returns the discovered papers and saved status.
+    2. When `fetch_all=True` (year range specified), paginates until all verifiable papers
+       in that range are collected or a continuation page is returned.
+    3. Excludes existing project references and auto-formats citations (APA, MLA, Vancouver).
+    4. Automatically saves new papers to the project's Reference ledger in SQLite.
     """
     # Fetch project
     project = await db.get(Project, req.project_id)
@@ -251,13 +312,13 @@ async def auto_research(req: AutoResearchRequest, db: AsyncSession = Depends(get
         if r.raw_text
     }
 
-    # If no custom query and page is 1, auto-advance page based on current library count
     req_page = req.page or 1
-    if not req.query and len(existing_refs) > 0 and req_page == 1:
+    if not req.query and not req.fetch_all and req.year_from is None and req.year_to is None and len(existing_refs) > 0 and req_page == 1:
         req_page = (len(existing_refs) // max(1, req.limit)) + 1
 
     # Run multi-source research with exclusions, pagination, and strict year range filter
-    papers = research_service.auto_research_topic(
+    detailed = await run_in_threadpool(
+        research_service.auto_research_topic_detailed,
         title=search_title,
         limit=req.limit,
         page=req_page,
@@ -266,7 +327,9 @@ async def auto_research(req: AutoResearchRequest, db: AsyncSession = Depends(get
         exclude_titles=exclude_titles,
         year_from=req.year_from,
         year_to=req.year_to,
+        fetch_all=req.fetch_all,
     )
+    papers = detailed["papers"]
 
     saved_references = []
     for p in papers:
@@ -306,6 +369,11 @@ async def auto_research(req: AutoResearchRequest, db: AsyncSession = Depends(get
         "project_id": req.project_id,
         "title": search_title,
         "query": req.query,
+        "search_query": detailed["search_query"],
+        "fetch_all": req.fetch_all,
+        "sources_exhausted": detailed["sources_exhausted"],
+        "next_page": detailed["next_page"],
+        "pages_scanned": detailed["pages_scanned"],
         "new_count": len(saved_references),
         "total_references": len(existing_refs) + len(saved_references),
         "page": req_page,

@@ -2,23 +2,38 @@
 routers/references.py — Comprehensive CRUD and In-Text Citation Sync for References.
 """
 from typing import List, Optional
+import asyncio
 import json
 import urllib.parse
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from database import get_db
 from models.reference import Reference
 from models.project import Project
+from models.section import Section
 from schemas.reference import ReferenceCreate, ReferenceUpdate, ReferenceRead
-from services import citation_service
+from services import citation_service, research_service
 
 router = APIRouter(prefix="/projects/{project_id}/references", tags=["references"])
 
 
 class SyncInternalRequest(BaseModel):
     text: str
+
+
+class AnalyzeRelevanceRequest(BaseModel):
+    title_override: Optional[str] = None
+    strictness: str = "recall_first"  # "recall_first" | "balanced" | "strict"
+    provider: str = "groq"
+    model: str = "llama3-8b-8192"
+
+
+class CleanBatchRequest(BaseModel):
+    remove_ids: List[int]
 
 
 async def _get_project_or_404(project_id: int, db: AsyncSession) -> Project:
@@ -307,4 +322,233 @@ async def sync_internal_references(
         "synced_count": len(added_refs),
         "newly_added": added_refs,
         "total_references": len(all_refs),
+    }
+
+
+@router.post("/analyze-relevance")
+async def analyze_references_relevance_endpoint(
+    project_id: int,
+    req: AnalyzeRelevanceRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Audit all sourced references in the project against the article title using
+    hybrid LLM semantic evaluation + recall-safe stem/synonym guardrails.
+    Protects references already cited in manuscript sections so important sources
+    are never accidentally eliminated.
+    """
+    project = await _get_project_or_404(project_id, db)
+    target_title = (req.title_override or "").strip() or project.title
+
+    # Fetch project references
+    refs_res = await db.execute(
+        select(Reference).where(Reference.project_id == project_id)
+    )
+    refs = refs_res.scalars().all()
+
+    # Fetch project sections to detect references already cited in manuscript draft
+    sec_res = await db.execute(
+        select(Section).where(Section.project_id == project_id)
+    )
+    sections = sec_res.scalars().all()
+    full_draft_text = "\n\n".join((s.content or "") for s in sections if s.content)
+
+    structured_refs = []
+    for r in refs:
+        meta = {}
+        if r.metadata_json:
+            try:
+                meta = json.loads(r.metadata_json)
+            except Exception:
+                meta = {}
+        structured_refs.append(
+            {
+                "id": r.id,
+                "doi": r.doi,
+                "raw_text": r.raw_text,
+                "title": meta.get("title") or r.raw_text or "",
+                "authors": meta.get("authors", []),
+                "year": meta.get("year"),
+                "journal": meta.get("journal", ""),
+                "abstract": meta.get("abstract", ""),
+                "url": meta.get("url") or (f"https://doi.org/{r.doi}" if r.doi else ""),
+                "citation_count": meta.get("citation_count", 0),
+                "formatted_apa": r.formatted_apa or "",
+                "is_cited_in_manuscript": False,
+            }
+        )
+
+    if full_draft_text.strip() and structured_refs:
+        citation_report = citation_service.verify_inline_citations(full_draft_text, structured_refs)
+        cited_ids = set(citation_report.get("matched_reference_ids") or [])
+        for sr in structured_refs:
+            if sr["id"] in cited_ids:
+                sr["is_cited_in_manuscript"] = True
+
+    analysis = await run_in_threadpool(
+        research_service.analyze_references_relevance,
+        project_title=target_title,
+        references=structured_refs,
+        strictness=req.strictness or "recall_first",
+        provider_name=req.provider,
+        model_name=req.model,
+    )
+    return analysis
+
+
+@router.post("/analyze-relevance-stream")
+async def analyze_references_relevance_stream(
+    project_id: int,
+    req: AnalyzeRelevanceRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Same audit as /analyze-relevance, but streams progress events (stages and
+    decision notes) while the analysis runs, then the final report as a result event.
+    """
+    project = await _get_project_or_404(project_id, db)
+    target_title = (req.title_override or "").strip() or project.title
+
+    refs_res = await db.execute(
+        select(Reference).where(Reference.project_id == project_id)
+    )
+    refs = refs_res.scalars().all()
+
+    sec_res = await db.execute(
+        select(Section).where(Section.project_id == project_id)
+    )
+    sections = sec_res.scalars().all()
+    full_draft_text = "\n\n".join((s.content or "") for s in sections if s.content)
+
+    structured_refs = []
+    for r in refs:
+        meta = {}
+        if r.metadata_json:
+            try:
+                meta = json.loads(r.metadata_json)
+            except Exception:
+                meta = {}
+        structured_refs.append(
+            {
+                "id": r.id,
+                "doi": r.doi,
+                "raw_text": r.raw_text,
+                "title": meta.get("title") or r.raw_text or "",
+                "authors": meta.get("authors", []),
+                "year": meta.get("year"),
+                "journal": meta.get("journal", ""),
+                "abstract": meta.get("abstract", ""),
+                "url": meta.get("url") or (f"https://doi.org/{r.doi}" if r.doi else ""),
+                "citation_count": meta.get("citation_count", 0),
+                "formatted_apa": r.formatted_apa or "",
+                "is_cited_in_manuscript": False,
+            }
+        )
+
+    loop = asyncio.get_running_loop()
+    progress_q: asyncio.Queue = asyncio.Queue()
+
+    def _push(event: dict) -> None:
+        try:
+            loop.call_soon_threadsafe(progress_q.put_nowait, event)
+        except Exception:
+            pass
+
+    def _run_audit() -> None:
+        try:
+            _push({
+                "type": "stage",
+                "key": "collect",
+                "label": "Scanning references and draft citations",
+                "detail": f"Loaded {len(structured_refs)} reference(s) for the title \"{target_title}\".",
+            })
+            if full_draft_text.strip() and structured_refs:
+                citation_report = citation_service.verify_inline_citations(
+                    full_draft_text, structured_refs
+                )
+                cited_ids = set(citation_report.get("matched_reference_ids") or [])
+                protected = 0
+                for sr in structured_refs:
+                    if sr["id"] in cited_ids:
+                        sr["is_cited_in_manuscript"] = True
+                        protected += 1
+                _push({
+                    "type": "thinking",
+                    "text": f"Draft check: {protected} reference(s) are already cited in the manuscript and will be protected from removal.",
+                })
+            else:
+                _push({
+                    "type": "thinking",
+                    "text": "Draft check: no in-text citations found. All references are scored on relevance only.",
+                })
+
+            analysis = research_service.analyze_references_relevance(
+                project_title=target_title,
+                references=structured_refs,
+                strictness=req.strictness or "recall_first",
+                provider_name=req.provider,
+                model_name=req.model,
+                progress_callback=_push,
+            )
+            _push({"type": "result", "data": analysis})
+        except Exception as exc:
+            _push({"type": "error", "detail": f"Relevance analysis failed: {exc}"})
+        finally:
+            _push({"type": "done"})
+
+    async def _stream():
+        audit_task = loop.run_in_executor(None, _run_audit)
+        try:
+            while True:
+                event = await progress_q.get()
+                yield f"data: {json.dumps(event)}\n\n"
+                if event.get("type") == "done":
+                    break
+        finally:
+            await audit_task
+
+    return StreamingResponse(_stream(), media_type="text/event-stream")
+
+
+@router.post("/clean-batch")
+async def clean_references_batch(
+    project_id: int,
+    req: CleanBatchRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Eliminate selected irrelevant references from the project's ledger in one atomic batch.
+    """
+    await _get_project_or_404(project_id, db)
+
+    if not req.remove_ids:
+        remaining_res = await db.execute(
+            select(Reference).where(Reference.project_id == project_id)
+        )
+        return {
+            "deleted_count": 0,
+            "deleted_ids": [],
+            "remaining_count": len(remaining_res.scalars().all()),
+        }
+
+    target_ids = set(req.remove_ids)
+    refs_res = await db.execute(
+        select(Reference).where(Reference.project_id == project_id)
+    )
+    all_refs = refs_res.scalars().all()
+
+    deleted_ids = []
+    remaining_count = 0
+    for r in all_refs:
+        if r.id in target_ids:
+            await db.delete(r)
+            deleted_ids.append(r.id)
+        else:
+            remaining_count += 1
+
+    await db.commit()
+    return {
+        "deleted_count": len(deleted_ids),
+        "deleted_ids": deleted_ids,
+        "remaining_count": remaining_count,
     }

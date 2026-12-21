@@ -23,6 +23,9 @@ import {
   X,
   Trash2,
   Sparkles,
+  BookOpen,
+  CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import SectionEditor from '../components/SectionEditor';
 import ReferencePanel from '../components/ReferencePanel';
@@ -37,6 +40,7 @@ import { getProject, updateProject } from '../api/projects';
 import { getSections, updateSection, createSection, deleteSection } from '../api/sections';
 import { getReferences } from '../api/references';
 import { exportDocx, exportMarkdown, exportResourcesZip } from '../api/export';
+import { getStyleGuide } from '../api/drafting';
 
 function countWordsFromHtml(html) {
   if (!html) return 0;
@@ -93,18 +97,45 @@ export default function Editor() {
     }
   };
 
-  // Sidebars minimizable state
+  // Viewport breakpoint & sidebars minimizable state (dock multi-panel at xl >= 1280px so editor never cramps on 1024px–1279px)
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1280 : true
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const handleMqChange = (e) => {
+      setIsDesktop(e.matches);
+      if (e.matches) {
+        setLeftPanelOpen(localStorage.getItem('articleaid_editor_left_open') !== 'false');
+        setRightPanelOpen(localStorage.getItem('articleaid_editor_right_open') !== 'false');
+      } else {
+        setLeftPanelOpen(false);
+        setRightPanelOpen(false);
+      }
+    };
+    mq.addEventListener('change', handleMqChange);
+    return () => mq.removeEventListener('change', handleMqChange);
+  }, []);
+
   const [leftPanelOpen, setLeftPanelOpen] = useState(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) return false;
     return localStorage.getItem('articleaid_editor_left_open') !== 'false';
   });
   const [rightPanelOpen, setRightPanelOpen] = useState(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) return false;
     return localStorage.getItem('articleaid_editor_right_open') !== 'false';
   });
 
   const toggleLeftPanel = () => {
     setLeftPanelOpen((prev) => {
       const next = !prev;
-      localStorage.setItem('articleaid_editor_left_open', String(next));
+      if (isDesktop) {
+        localStorage.setItem('articleaid_editor_left_open', String(next));
+      } else if (next) {
+        setRightPanelOpen(false);
+      }
       return next;
     });
   };
@@ -112,7 +143,11 @@ export default function Editor() {
   const toggleRightPanel = () => {
     setRightPanelOpen((prev) => {
       const next = !prev;
-      localStorage.setItem('articleaid_editor_right_open', String(next));
+      if (isDesktop) {
+        localStorage.setItem('articleaid_editor_right_open', String(next));
+      } else if (next) {
+        setLeftPanelOpen(false);
+      }
       return next;
     });
   };
@@ -123,6 +158,33 @@ export default function Editor() {
       ? JSON.parse(saved)
       : { provider: 'groq', model: 'openai/gpt-oss-120b' };
   });
+
+  // Science & Tech Writing Excellence Guide Modal
+  const [styleGuideOpen, setStyleGuideOpen] = useState(false);
+  const [styleGuideData, setStyleGuideData] = useState(null);
+  const [styleGuideTab, setStyleGuideTab] = useState('abstract');
+
+  const handleOpenStyleGuide = async () => {
+    setStyleGuideOpen(true);
+    const secLow = (sections[activeSection]?.name || '').toLowerCase();
+    if (secLow.includes('abstract')) setStyleGuideTab('abstract');
+    else if (secLow.includes('intro')) setStyleGuideTab('introduction');
+    else if (secLow.includes('related') || secLow.includes('literature')) setStyleGuideTab('literature_review');
+    else if (secLow.includes('method') || secLow.includes('architect') || secLow.includes('material')) setStyleGuideTab('methodology');
+    else if (secLow.includes('result') || secLow.includes('evaluat')) setStyleGuideTab('results');
+    else if (secLow.includes('discuss')) setStyleGuideTab('discussion');
+    else if (secLow.includes('conclu')) setStyleGuideTab('conclusion');
+    else if (secLow.includes('refer')) setStyleGuideTab('references');
+
+    if (!styleGuideData) {
+      try {
+        const res = await getStyleGuide();
+        setStyleGuideData(res.data);
+      } catch {
+        // ignore
+      }
+    }
+  };
 
   useEffect(() => {
     localStorage.setItem('articleaid_llm', JSON.stringify(llm));
@@ -351,51 +413,62 @@ export default function Editor() {
 
   return (
     <div className="flex h-full flex-col bg-[#FAF8F4] min-w-0 overflow-x-hidden">
-      {/* Top Header Bar: Editorial Press, No Clipping on Export Dropdown */}
-      <header className="border-b border-[#E6E2D8] bg-[#FAF8F4] px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 min-w-0 overflow-visible relative z-30">
-        {/* Left Zone: Outline Toggle, Breadcrumb, Title */}
-        <div className="flex items-center gap-2 min-w-0 shrink">
-          <button
-            onClick={toggleLeftPanel}
-            className="p-1.5 rounded-md border border-[#D8D3C8] bg-white text-[#545149] hover:text-[#1C1B18] hover:bg-[#F3F0EA] transition shrink-0"
-            title={leftPanelOpen ? 'Minimize Sections Outline' : 'Expand Sections Outline'}
-          >
-            {leftPanelOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
-          </button>
-
-          <div className="flex items-center gap-1.5 text-xs text-[#6B6860] min-w-0 shrink">
+      {/* Top Header Bar: Editorial Masthead & Non-Overlapping Action Toolbar */}
+      <header className="border-b border-[#E6E2D8] bg-[#FAF8F4] px-3 sm:px-5 py-2.5 flex flex-col gap-2 shrink-0 min-w-0 overflow-visible relative z-30">
+        {/* Masthead Row: Outline Toggle, Breadcrumb, Full Visible Manuscript Heading, Word Count */}
+        <div className="flex items-start sm:items-center justify-between gap-3 w-full min-w-0">
+          <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
             <button
-              onClick={() => navigate('/')}
-              className="hover:text-[#7A1F2B] shrink-0 font-medium transition hidden sm:inline"
+              type="button"
+              onClick={toggleLeftPanel}
+              className="hidden xl:inline-flex p-1.5 rounded-md border border-[#D8D3C8] bg-white text-[#545149] hover:text-[#1C1B18] hover:bg-[#F3F0EA] transition shrink-0 mt-0.5 sm:mt-0"
+              title={leftPanelOpen ? 'Minimize Sections Outline' : 'Expand Sections Outline'}
             >
-              Desk
+              {leftPanelOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
             </button>
-            <ChevronRight size={12} className="shrink-0 text-[#9E998E] hidden sm:inline" />
-            <span
-              onClick={() => {
-                setTitleDraft(project?.title || '');
-                setIsEditingTitle(true);
-              }}
-              className="font-editorial font-semibold text-base text-[#1C1B18] truncate max-w-[160px] sm:max-w-[240px] md:max-w-[320px] cursor-pointer hover:text-[#7A1F2B] transition inline-flex items-center gap-1 group shrink min-w-0"
-              title={`Manuscript: ${project?.title || ''} (Click to edit)`}
-            >
-              <span className="truncate">{project?.title || 'Untitled Manuscript'}</span>
-              <Edit2 size={11} className="opacity-0 group-hover:opacity-100 text-[#8B867D] shrink-0" />
-            </span>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 flex-1 min-w-0">
+              <div className="flex items-center gap-1 text-[11px] text-[#6B6860] shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  className="hover:text-[#7A1F2B] font-medium transition"
+                >
+                  Desk
+                </button>
+                <ChevronRight size={11} className="text-[#9E998E]" />
+              </div>
+
+              <h1
+                onClick={() => {
+                  setTitleDraft(project?.title || '');
+                  setIsEditingTitle(true);
+                }}
+                className="font-editorial font-semibold text-base sm:text-lg text-[#1C1B18] leading-snug line-clamp-2 cursor-pointer hover:text-[#7A1F2B] transition inline-flex items-start sm:items-center gap-1.5 group flex-1 min-w-0"
+                title={`Manuscript: ${project?.title || ''} (Click to edit)`}
+              >
+                <span className="break-words">{project?.title || 'Untitled Manuscript'}</span>
+                <Edit2
+                  size={12}
+                  className="opacity-65 sm:opacity-0 sm:group-hover:opacity-100 text-[#8B867D] shrink-0 mt-1 sm:mt-0 transition-opacity"
+                />
+              </h1>
+            </div>
           </div>
 
-          <span className="hidden xl:inline-block text-[11px] text-[#6B6860] border-l border-[#D8D3C8] pl-2.5">
+          <span className="hidden sm:inline-flex items-center text-[11px] font-medium text-[#545149] bg-[#EFECE4] border border-[#E6E2D8] rounded-full px-2.5 py-0.5 shrink-0 whitespace-nowrap">
             {totalManuscriptWords.toLocaleString()} words
           </span>
         </div>
 
-        {/* Single-row Action Toolbar: Editorial Press Segmented Controls */}
-        <div className="w-full flex flex-nowrap items-center justify-between gap-1.5 min-w-0">
-          <div className="flex flex-nowrap items-center gap-1.5 min-w-0">
+        {/* Action Toolbar: Responsive Multi-Cluster Wrapping Bar */}
+        <div className="w-full flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <div className="inline-flex items-center rounded-md border border-[#D8D3C8] bg-white divide-x divide-[#E6E2D8] overflow-hidden shrink-0">
               <button
+                type="button"
                 onClick={() => setPlainSummaryOpen(true)}
-                className="flex items-center gap-1 hover:bg-[#F3F0EA] text-[#1C1B18] px-2 py-1 text-[11px] font-medium transition whitespace-nowrap"
+                className="flex items-center gap-1 hover:bg-[#F3F0EA] text-[#1C1B18] px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap"
                 title="Plain English Explainer"
               >
                 <GraduationCap size={12} className="text-[#6B6860]" />
@@ -403,8 +476,9 @@ export default function Editor() {
               </button>
 
               <button
+                type="button"
                 onClick={() => setAuthorsModalOpen(true)}
-                className="flex items-center gap-1 hover:bg-[#F3F0EA] text-[#1C1B18] px-2 py-1 text-[11px] font-medium transition whitespace-nowrap"
+                className="flex items-center gap-1 hover:bg-[#F3F0EA] text-[#1C1B18] px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap"
                 title="Authors & Affiliations"
               >
                 <Users size={12} className="text-[#6B6860]" />
@@ -412,8 +486,9 @@ export default function Editor() {
               </button>
 
               <button
+                type="button"
                 onClick={() => navigate(`/projects/${id}/studio`)}
-                className="flex items-center gap-1 hover:bg-[#F3F0EA] text-[#1C1B18] px-2 py-1 text-[11px] font-medium transition whitespace-nowrap"
+                className="flex items-center gap-1 hover:bg-[#F3F0EA] text-[#1C1B18] px-2.5 py-1 text-[11px] font-medium transition whitespace-nowrap"
                 title="Publication Formatting Studio"
               >
                 <FileCheck2 size={12} className="text-[#6B6860]" />
@@ -422,8 +497,9 @@ export default function Editor() {
             </div>
 
             <button
+              type="button"
               onClick={() => setFullContentOpen(true)}
-              className="flex items-center gap-1 bg-white hover:bg-[#F3F0EA] text-[#1C1B18] border border-[#D8D3C8] rounded-md px-2 py-1 text-[11px] font-medium transition shrink-0 whitespace-nowrap"
+              className="flex items-center gap-1 bg-white hover:bg-[#F3F0EA] text-[#1C1B18] border border-[#D8D3C8] rounded-md px-2.5 py-1 text-[11px] font-medium transition shrink-0 whitespace-nowrap"
               title="Preview Full Manuscript"
             >
               <Eye size={12} className="text-[#6B6860]" />
@@ -434,6 +510,7 @@ export default function Editor() {
             </button>
 
             <button
+              type="button"
               onClick={() => setCleanerOpen(true)}
               className="flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-md px-2.5 py-1 text-[11px] font-semibold transition shrink-0 whitespace-nowrap"
               title="Run 4-stage Article Cleaner: check & fix references, formatting/tables/figures, drive ZeroGPT to 0% AI, and polish grammar"
@@ -441,14 +518,25 @@ export default function Editor() {
               <Sparkles size={12} className="text-indigo-600" />
               <span>Clean Article</span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleOpenStyleGuide}
+              className="flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-md px-2.5 py-1 text-[11px] font-semibold transition shrink-0 whitespace-nowrap"
+              title="View Science & Tech Section Writing Excellence Guide (automatically enforced across all models)"
+            >
+              <BookOpen size={12} className="text-emerald-700" />
+              <span>Writing Guide</span>
+            </button>
           </div>
 
-          <div className="flex flex-nowrap items-center gap-1.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
             <ProviderSelector value={llm} onChange={setLlm} />
 
             {/* Export Dropdown — z-50 & unclipped header guarantees options are immediately visible */}
             <div className="relative shrink-0">
               <button
+                type="button"
                 onClick={() => setExportOpen(!exportOpen)}
                 className="flex items-center gap-1 bg-[#7A1F2B] hover:bg-[#611722] text-white rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap"
               >
@@ -456,7 +544,7 @@ export default function Editor() {
                 <span>Export</span>
               </button>
             {exportOpen && (
-              <div className="absolute right-0 top-full mt-1.5 bg-white border border-[#D8D3C8] rounded-lg shadow-lg z-50 w-60 py-1">
+              <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 bg-white border border-[#D8D3C8] rounded-lg shadow-lg z-50 w-60 max-w-[calc(100vw-1.5rem)] py-1">
                 <button
                   onClick={() => {
                     setExportModalInitialSection(null);
@@ -566,7 +654,8 @@ export default function Editor() {
           <button
             type="button"
             onClick={() => {
-              if (!rightPanelOpen) toggleRightPanel();
+              if (!isDesktop) setLeftPanelOpen(false);
+              setRightPanelOpen(true);
             }}
             className={`flex items-center gap-1 font-medium ${references.length === 0 ? 'text-[#7A1F2B] font-semibold' : 'text-[#545149]'}`}
           >
@@ -585,11 +674,52 @@ export default function Editor() {
         </span>
       </div>
 
+      {/* Mobile / Tablet / Compact Laptop Quick Panel Switcher (< xl) */}
+      <div className="xl:hidden border-b border-[#E6E2D8] bg-white px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={toggleLeftPanel}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition shrink-0 ${
+            leftPanelOpen
+              ? 'bg-[#7A1F2B] text-white border-[#7A1F2B]'
+              : 'bg-[#FAF8F4] text-[#1C1B18] border-[#D8D3C8] hover:bg-[#F3F0EA]'
+          }`}
+        >
+          <PanelLeftOpen size={13} />
+          <span>Headings ({sections.length})</span>
+        </button>
+
+        {currentSection && (
+          <span className="text-xs font-editorial font-semibold text-[#1C1B18] truncate text-center px-1">
+            {activeSection + 1}/{sections.length}: {currentSection.name}
+          </span>
+        )}
+
+        <button
+          type="button"
+          onClick={toggleRightPanel}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border transition shrink-0 ${
+            rightPanelOpen
+              ? 'bg-[#7A1F2B] text-white border-[#7A1F2B]'
+              : 'bg-[#FAF8F4] text-[#1C1B18] border-[#D8D3C8] hover:bg-[#F3F0EA]'
+          }`}
+        >
+          <BookMarked size={13} />
+          <span>Refs ({references.length})</span>
+        </button>
+      </div>
+
       {/* Main 3-column body */}
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left column: Manuscript Headings Outline */}
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
+        {/* Left column: Manuscript Headings Outline (Slide-over < xl, docked xl+) */}
         {leftPanelOpen && (
-          <aside className="w-64 border-r border-[#E6E2D8] bg-[#F3F0EA]/60 flex flex-col shrink-0 overflow-y-auto transition-all duration-200">
+          <>
+            <div
+              className="fixed inset-0 z-30 bg-black/35 xl:hidden"
+              onClick={toggleLeftPanel}
+              aria-hidden="true"
+            />
+            <aside className="fixed inset-y-0 left-0 z-40 w-80 max-w-[88vw] shadow-2xl xl:static xl:inset-auto xl:z-auto xl:w-64 2xl:w-72 xl:max-w-none xl:shadow-none border-r border-[#E6E2D8] bg-[#F3F0EA] xl:bg-[#F3F0EA]/60 flex flex-col shrink-0 overflow-y-auto transition-all duration-200">
             <div className="p-3.5 border-b border-[#E6E2D8] bg-[#FAF8F4]">
               <div className="flex items-center justify-between text-[10px] font-semibold text-[#6B6860] uppercase tracking-[0.12em] mb-1">
                 <span>Manuscript Title</span>
@@ -743,7 +873,7 @@ export default function Editor() {
                 return (
                   <div
                     key={sec.id || i}
-                    className={`group w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between transition-colors ${
+                    className={`group w-full px-2.5 py-2 rounded-lg text-xs flex items-start justify-between gap-1.5 transition-colors ${
                       isActive
                         ? 'bg-[#7A1F2B] text-white font-medium shadow-sm'
                         : 'text-gray-700 hover:bg-gray-200/70'
@@ -751,23 +881,30 @@ export default function Editor() {
                   >
                     <button
                       type="button"
-                      onClick={() => setActiveSection(i)}
-                      className="flex-1 min-w-0 text-left flex items-center truncate"
+                      onClick={() => {
+                        setActiveSection(i);
+                        if (!isDesktop) setLeftPanelOpen(false);
+                      }}
+                      className="flex-1 min-w-0 text-left flex items-start gap-1.5"
                     >
-                      <span className="opacity-70 mr-1.5">{i + 1}.</span>
-                      <span className="truncate">{sec.name}</span>
-                      {sec.is_committed && (
-                        <span
-                          title="Committed to Full Manuscript"
-                          className={`ml-1.5 text-[10px] ${
-                            isActive ? 'text-emerald-200' : 'text-emerald-600'
-                          }`}
-                        >
-                          ✓
-                        </span>
-                      )}
+                      <span className="opacity-75 font-mono text-[11px] shrink-0 pt-0.5">
+                        {i + 1}.
+                      </span>
+                      <span className="whitespace-normal leading-snug break-words flex-1">
+                        {sec.name}
+                        {sec.is_committed && (
+                          <span
+                            title="Committed to Full Manuscript"
+                            className={`ml-1.5 text-[10px] inline-block ${
+                              isActive ? 'text-emerald-200' : 'text-emerald-600'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                        )}
+                      </span>
                     </button>
-                    <div className="flex items-center gap-0.5 shrink-0 ml-1">
+                    <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
                       <span className="text-[11px] opacity-80 mr-1">
                         {isSaving ? '…' : sec.word_limit ? `${sec.word_limit}w` : ''}
                       </span>
@@ -779,7 +916,7 @@ export default function Editor() {
                           setEditingSecName(sec.name);
                           setEditingSecLimit(sec.word_limit || 0);
                         }}
-                        className={`opacity-0 group-hover:opacity-100 p-0.5 rounded transition ${
+                        className={`opacity-70 sm:opacity-0 sm:group-hover:opacity-100 p-0.5 rounded transition ${
                           isActive ? 'hover:bg-white/20 text-white' : 'hover:bg-gray-300/60 text-gray-600'
                         }`}
                         title="Edit heading"
@@ -792,7 +929,7 @@ export default function Editor() {
                           e.stopPropagation();
                           handleDeleteHeading(sec, i);
                         }}
-                        className={`opacity-0 group-hover:opacity-100 p-0.5 rounded transition ${
+                        className={`opacity-70 sm:opacity-0 sm:group-hover:opacity-100 p-0.5 rounded transition ${
                           isActive ? 'hover:bg-white/20 text-white' : 'hover:bg-red-100 text-red-600'
                         }`}
                         title="Remove heading"
@@ -834,11 +971,12 @@ export default function Editor() {
               </div>
             )}
           </aside>
+          </>
         )}
 
         {/* Center column: Editorial Paper Sheet */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 bg-[#FAF8F4]">
-          <div className="max-w-3xl mx-auto paper-sheet rounded-lg p-6 md:p-8 min-h-full">
+        <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 xl:p-8 bg-[#FAF8F4]">
+          <div className="w-full max-w-3xl mx-auto paper-sheet rounded-lg p-3.5 sm:p-6 xl:p-8 min-h-full min-w-0">
           {currentSection ? (
             <SectionEditor
               key={`${currentSection.id}-${cleanerRefreshKey}`}
@@ -854,7 +992,8 @@ export default function Editor() {
               totalManuscriptWords={totalManuscriptWords}
               referencesCount={references.length}
               onOpenReferencesPanel={() => {
-                if (!rightPanelOpen) setRightPanelOpen(true);
+                if (!isDesktop) setLeftPanelOpen(false);
+                setRightPanelOpen(true);
               }}
               onContentChange={(html) => handleContentChange(currentSection.id, html)}
               onSectionUpdate={handleSectionUpdate}
@@ -865,7 +1004,7 @@ export default function Editor() {
               }}
             />
           ) : (
-            <div className="flex flex-col items-center justify-center h-full gap-4 text-center max-w-md mx-auto p-6">
+            <div className="flex flex-col items-center justify-center h-full gap-4 text-center max-w-md mx-auto p-4 sm:p-6">
               <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
                 <FileText size={24} />
               </div>
@@ -875,7 +1014,7 @@ export default function Editor() {
                   Initialize the standard 8-section academic structure (Abstract, Introduction, Literature Review, Methodology, Results, Discussion, Conclusion, References) to begin writing.
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap justify-center gap-2">
                 <button
                   onClick={handleInitDefaultSections}
                   disabled={addingSection}
@@ -896,18 +1035,27 @@ export default function Editor() {
           </div>
         </main>
 
-        {/* Right column: References Panel (Minimizable) */}
+        {/* Right column: References Panel (Slide-over < xl, docked xl+) */}
         {rightPanelOpen && (
-          <aside className="w-80 lg:w-96 border-l border-[#E6E2D8] bg-[#FAF8F4] p-4 shrink-0 overflow-y-auto transition-all duration-200">
-            <ReferencePanel
-              projectId={id}
-              projectTitle={project?.title}
-              currentEditorText={currentSection?.content || ''}
-              onClose={toggleRightPanel}
-              onInsertCitation={handleInsertCitation}
-              onReferencesChange={(updated) => setReferences(updated)}
+          <>
+            <div
+              className="fixed inset-0 z-30 bg-black/35 xl:hidden"
+              onClick={toggleRightPanel}
+              aria-hidden="true"
             />
-          </aside>
+            <aside className="fixed inset-y-0 right-0 z-40 w-[92vw] max-w-md shadow-2xl xl:static xl:inset-auto xl:z-auto xl:w-80 2xl:w-96 xl:max-w-none xl:shadow-none border-l border-[#E6E2D8] bg-[#FAF8F4] p-3.5 sm:p-4 shrink-0 overflow-y-auto transition-all duration-200">
+              <ReferencePanel
+                projectId={id}
+                projectTitle={project?.title}
+                currentEditorText={currentSection?.content || ''}
+                provider={llm.provider}
+                model={llm.model}
+                onClose={toggleRightPanel}
+                onInsertCitation={handleInsertCitation}
+                onReferencesChange={(updated) => setReferences(updated)}
+              />
+            </aside>
+          </>
         )}
       </div>
 
@@ -941,6 +1089,115 @@ export default function Editor() {
         project={project}
         onProjectUpdated={(updated) => setProject(updated)}
       />
+
+      {/* Science & Tech Writing Excellence Guide Modal */}
+      {styleGuideOpen && (
+        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[86vh] flex flex-col shadow-2xl border border-gray-200 overflow-hidden text-xs">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100 bg-[#FAF8F4]">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-emerald-100 text-emerald-800">
+                  <BookOpen size={16} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-900 text-sm">
+                    Science &amp; Technology Paper Excellence Guide
+                  </h3>
+                  <p className="text-[11px] text-gray-500">
+                    Enforced automatically across every LLM provider and model during outline, drafting, and revision.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setStyleGuideOpen(false)}
+                className="p-1 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {styleGuideData?.sections ? (
+              <div className="flex-1 flex flex-col sm:flex-row overflow-hidden">
+                <div className="sm:w-52 border-b sm:border-b-0 sm:border-r border-gray-100 bg-gray-50/70 p-2.5 flex sm:flex-col gap-1 overflow-x-auto sm:overflow-y-auto shrink-0">
+                  {Object.entries(styleGuideData.sections).map(([key, sec]) => (
+                    <button
+                      key={key}
+                      onClick={() => setStyleGuideTab(key)}
+                      className={`text-left px-3 py-2 rounded-lg font-medium text-[11px] transition shrink-0 ${
+                        styleGuideTab === key
+                          ? 'bg-[#7A1F2B] text-white shadow-2xs'
+                          : 'text-gray-700 hover:bg-gray-200/60'
+                      }`}
+                    >
+                      {sec.heading}
+                    </button>
+                  ))}
+                </div>
+
+                {(() => {
+                  const active = styleGuideData.sections[styleGuideTab] || Object.values(styleGuideData.sections)[0];
+                  if (!active) return null;
+                  return (
+                    <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                      <div>
+                        <h4 className="text-sm font-bold text-gray-900">{active.heading}</h4>
+                        <p className="text-xs text-gray-600 mt-1 leading-relaxed">{active.what_makes_best}</p>
+                      </div>
+
+                      <div className="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3.5 space-y-1.5">
+                        <p className="font-bold text-indigo-950 text-xs">How to Write It</p>
+                        <ul className="space-y-1 text-[11px] text-gray-700 list-disc pl-4">
+                          {active.how_to_write.map((step, i) => (
+                            <li key={i}>{step}</li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="bg-amber-50/60 border border-amber-100 rounded-xl p-3.5 space-y-1.5">
+                        <p className="font-bold text-amber-950 text-xs">What Peer Reviewers Look Out For</p>
+                        <ul className="space-y-1 text-[11px] text-gray-700 list-disc pl-4">
+                          {active.reviewer_checklist.map((chk, i) => (
+                            <li key={i}>{chk}</li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-3.5 space-y-1.5">
+                          <p className="font-bold text-emerald-900 text-xs flex items-center gap-1">
+                            <CheckCircle2 size={13} /> What To Do
+                          </p>
+                          <ul className="space-y-1 text-[11px] text-gray-700 list-disc pl-4">
+                            {active.what_to_do.map((d, i) => (
+                              <li key={i}>{d}</li>
+                            ))}
+                          </ul>
+                        </div>
+
+                        <div className="bg-rose-50/60 border border-rose-200 rounded-xl p-3.5 space-y-1.5">
+                          <p className="font-bold text-rose-900 text-xs flex items-center gap-1">
+                            <AlertTriangle size={13} /> What Not To Do
+                          </p>
+                          <ul className="space-y-1 text-[11px] text-gray-700 list-disc pl-4">
+                            {active.what_not_to_do.map((nd, i) => (
+                              <li key={i}>{nd}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+            ) : (
+              <div className="flex items-center justify-center py-14 text-gray-500 gap-2">
+                <Loader2 size={16} className="animate-spin" />
+                <span>Loading Science &amp; Tech Writing Guide...</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Edit Manuscript Title Modal */}
       {isEditingTitle && (

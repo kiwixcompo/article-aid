@@ -152,6 +152,7 @@ def test_topic_categories_and_gap_topics_endpoint(client):
         patch("services.research_service.search_openalex", return_value=sample_papers),
         patch("services.research_service.search_semantic_scholar", return_value=[]),
         patch("services.research_service.search_arxiv", return_value=[]),
+        patch.dict("services.llm_service.PROVIDER_REGISTRY", {}, clear=True),
     ):
         res = client.post(
             "/api/research/gap-topics",

@@ -82,7 +82,7 @@ export default function NewProject() {
 
   // Keyword-to-Title Idea State
   const [keywordInput, setKeywordInput] = useState('');
-  const [topicType, setTopicType] = useState('applied_solution'); // 'applied_solution' | 'empirical' | 'methodological' | 'comparative' | 'all'
+  const [topicType, setTopicType] = useState('applied_solution'); // 'applied_solution' | 'empirical' | 'methodological' | 'comparative' | 'all' | 'system_development'
   const [targetFocus, setTargetFocus] = useState('');
   const [suggestingTitles, setSuggestingTitles] = useState(false);
   const [titleSuggestions, setTitleSuggestions] = useState([]);
@@ -470,15 +470,15 @@ export default function NewProject() {
   // If in Researching or Completed mode:
   if (step === 'researching' || step === 'completed') {
     return (
-      <div className="p-8 max-w-4xl mx-auto space-y-6">
-        <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex-1 min-w-0 pr-4">
-              <span className="text-xs uppercase tracking-wider font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
+      <div className="p-4 sm:p-6 md:p-8 max-w-4xl mx-auto space-y-6">
+        <div className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-4">
+            <div className="flex-1 min-w-0">
+              <span className="text-[11px] uppercase tracking-[0.12em] font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full">
                 Autonomous Research Room
               </span>
               {isEditingCreatedTitle ? (
-                <div className="flex items-center gap-2 mt-2 max-w-xl">
+                <div className="flex flex-wrap items-center gap-2 mt-2 max-w-xl">
                   <input
                     type="text"
                     value={createdTitleDraft}
@@ -487,7 +487,7 @@ export default function NewProject() {
                       if (e.key === 'Enter') handleSaveCreatedTitle();
                       if (e.key === 'Escape') setIsEditingCreatedTitle(false);
                     }}
-                    className="flex-1 px-3 py-1.5 border-2 border-indigo-500 rounded-xl text-base font-bold text-gray-900 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    className="flex-1 min-w-[200px] px-3 py-1.5 border-2 border-indigo-500 rounded-xl text-base font-bold text-gray-900 bg-white focus:outline-none focus:ring-1 focus:ring-indigo-500"
                     autoFocus
                   />
                   <button
@@ -506,8 +506,10 @@ export default function NewProject() {
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 mt-2 group">
-                  <h1 className="text-xl font-bold text-gray-900 leading-snug">{form.title}</h1>
+                <div className="flex flex-wrap items-center gap-2 mt-2 group">
+                  <h1 className="font-editorial text-xl sm:text-2xl font-bold text-[#1C1B18] leading-snug break-words">
+                    {form.title}
+                  </h1>
                   <button
                     onClick={() => {
                       setCreatedTitleDraft(form.title);
@@ -521,14 +523,14 @@ export default function NewProject() {
                   </button>
                 </div>
               )}
-              <p className="text-sm text-gray-500 mt-0.5">
+              <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
                 Pre-2016 Human Scholarly Voice & Auto-Verified ZeroGPT Drafting
               </p>
             </div>
             {step === 'completed' && (
               <button
                 onClick={handleEnterEditor}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl font-medium text-sm shadow transition-all"
+                className="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2.5 rounded-xl font-medium text-sm shadow transition-all shrink-0 self-start sm:self-auto"
               >
                 Enter Writing Studio
                 <ArrowRight size={16} />
@@ -638,13 +640,15 @@ export default function NewProject() {
 
   // Initial Input Step
   return (
-    <div className="p-8 max-w-3xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 md:p-8 max-w-3xl mx-auto space-y-6">
       <div>
-        <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full mb-2">
+        <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full mb-2">
           <Sparkles size={12} /> Senior Scholar Research Engine
         </span>
-        <h1 className="text-2xl font-bold text-gray-900">New Journal Article Project</h1>
-        <p className="text-gray-500 text-sm mt-1">
+        <h1 className="font-editorial text-xl sm:text-2xl lg:text-[28px] font-bold text-[#1C1B18] leading-snug">
+          New Journal Article Project
+        </h1>
+        <p className="text-gray-500 text-xs sm:text-sm mt-1">
           Provide your working title or generate publication-grade titles from keywords. The system will autonomously conduct literature research across open academic registries with direct article links.
         </p>
       </div>
@@ -856,6 +860,25 @@ export default function NewProject() {
                   </p>
                 </button>
 
+                                {/* System Development & Technology Solutions */}
+                <button
+                  type="button"
+                  onClick={() => setTopicType('system_development')}
+                  className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
+                    topicType === 'system_development'
+                      ? 'bg-indigo-50 border-indigo-400 text-indigo-950 ring-2 ring-indigo-500/20'
+                      : 'bg-white border-gray-200 text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-indigo-800">
+                    <Wrench size={14} className="text-indigo-600 shrink-0" />
+                    <span>System Development & Technology Solutions</span>
+                  </div>
+                  <p className="text-[11px] text-gray-600 mt-1 leading-snug">
+                    Designs, builds, and evaluates software systems, tools, and technology solutions for real-world use.
+                  </p>
+                </button>
+
                 {/* Diverse Scholarly Blend */}
                 <button
                   type="button"
@@ -956,6 +979,30 @@ export default function NewProject() {
                 Generate Titles
               </button>
             </div>
+
+          {/* --- Free & quick‑feedback publishing options --- */}
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 mt-4 mb-6">
+            <h2 className="font-semibold text-gray-800 text-sm mb-3">Free & Quick‑Feedback Publishing Options</h2>
+            <ul className="list-disc pl-5 space-y-2 text-sm text-gray-700">
+              <li>
+                <strong>Google Scholar</strong> – Deposit your accepted manuscript in your institutional repository or via the “My Profile” page. Articles become searchable globally at <a href="https://scholar.google.com" target="_blank" rel="noopener">scholar.google.com</a>.
+              </li>
+              <li>
+                <strong>ResearchGate</strong> – Upload the final version after acceptance; the platform makes it visible to your network and provides stats. Sign up at <a href="https://www.researchgate.net" target="_blank" rel="noopener">researchgate.net</a>.
+              </li>
+              <li>
+                <strong>Free, fast‑turnaround journals from the catalog</strong> (low APC & high immediacy):
+              </li>
+              <li>• <em>Scientific Reports</em> – Open‑access, APC ~$800, immediacy 1.1, rapid peer review (Nature portfolio).</li>
+              <li>• <em>PLOS ONE</em> – Open‑access, APC ~$1,500, immediacy 1.0, wide multidisciplinary scope.</li>
+              <li>• <em>International Journal for Research in Applied Science and Engineering Technology (IJRASET)</em> – Low APC, rapid review.</li>
+              <li>• <em>International Journal of Innovative Science and Research Technology (IJISRT)</em> – Low APC, rapid review.</li>
+              <li>• <em>International Journal For Multidisciplinary Research (IJFMR)</em> – Free to publish, quick turnaround.</li>
+            </ul>
+            <p className="text-xs text-gray-500 mt-3">
+              Tip: After acceptance, also check the journal’s “Open Access” and “Self‑Archiving” policy on Sherpa Romeo &nbsp;(<a href="https://www.sherpa.ac.uk/romeo/" target="_blank" rel="noopener">sherpa.ac.uk/romeo</a>).
+            </p>
+          </div>
 
             {keywordSuggestError && <p className="text-red-500 text-xs">{keywordSuggestError}</p>}
 
@@ -1761,7 +1808,7 @@ export default function NewProject() {
             <span className="text-[11px] font-medium text-gray-500 block">
               Or manually enter journal details / paste guideline URL:
             </span>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 name="journal_name"
@@ -1771,7 +1818,7 @@ export default function NewProject() {
                   setSelectedJournalId('');
                 }}
                 placeholder="e.g., Nature Medicine, IEEE Transactions, Lancet"
-                className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 min-w-0 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
               <input
                 type="url"

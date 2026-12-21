@@ -91,27 +91,30 @@ export default function ThesisExtractor() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto p-6 md:p-8 space-y-6">
+    <div className="max-w-5xl mx-auto p-4 sm:p-6 md:p-8 space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2.5">
-          <BookOpen className="text-indigo-600" size={26} />
+        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1F2B] block mb-1">
+          Thesis Decomposer
+        </span>
+        <h1 className="font-editorial text-xl sm:text-2xl lg:text-[28px] font-bold text-[#1C1B18] flex items-center gap-2.5 leading-snug">
+          <BookOpen className="text-indigo-600 shrink-0" size={24} />
           <span>Extract Articles from Thesis</span>
         </h1>
-        <p className="text-sm text-gray-600 mt-1">
+        <p className="text-xs sm:text-sm text-gray-600 mt-1">
           Upload an existing thesis (.pdf, .docx, .txt) to generate publishable article titles from its objectives,
           its research gaps, or a smart full-thesis scan — complete with relevant verified references.
         </p>
       </div>
 
-      <form onSubmit={handleExtract} className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs space-y-5">
+      <form onSubmit={handleExtract} className="bg-white border border-gray-200 rounded-2xl p-4 sm:p-6 shadow-xs space-y-5">
         {/* File Upload */}
         <div>
           <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide mb-2">
             1. Upload Thesis Document
           </label>
-          <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 hover:border-indigo-400 rounded-xl p-6 cursor-pointer bg-slate-50/70 transition">
+          <label className="flex flex-col items-center justify-center text-center border-2 border-dashed border-gray-300 hover:border-indigo-400 rounded-xl p-4 sm:p-6 cursor-pointer bg-slate-50/70 transition">
             <Upload size={24} className="text-indigo-600 mb-2" />
-            <span className="text-sm font-semibold text-gray-800">
+            <span className="text-sm font-semibold text-gray-800 break-all">
               {file ? file.name : 'Click to select thesis (.pdf, .docx, .txt)'}
             </span>
             <span className="text-xs text-gray-500 mt-1">

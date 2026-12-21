@@ -3,7 +3,7 @@ import React from 'react';
 export default function WordCountBadge({ count, limit }) {
   if (!limit || limit === 0) {
     return (
-      <span className="inline-flex items-center rounded-full bg-gray-100 text-gray-600 text-xs px-2 py-0.5 font-medium">
+      <span className="inline-flex items-center rounded-full bg-gray-100 text-gray-600 text-xs px-2.5 py-0.5 font-medium whitespace-nowrap shrink-0">
         {count} words
       </span>
     );
@@ -19,7 +19,7 @@ export default function WordCountBadge({ count, limit }) {
   }
 
   return (
-    <span className={`inline-flex items-center rounded-full text-xs px-2 py-0.5 font-medium ${colorClasses}`}>
+    <span className={`inline-flex items-center rounded-full text-xs px-2.5 py-0.5 font-medium whitespace-nowrap shrink-0 ${colorClasses}`}>
       {count} / {limit} words
     </span>
   );

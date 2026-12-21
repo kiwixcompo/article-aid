@@ -21,6 +21,7 @@ import {
   Compass,
   Link as LinkIcon,
   Globe,
+  Filter,
 } from 'lucide-react';
 import {
   getReferences,
@@ -28,13 +29,21 @@ import {
   updateReference,
   deleteReference,
   syncInternalReferences,
+  analyzeReferencesRelevanceStream,
+  cleanReferencesBatch,
 } from '../api/references';
-import { autoResearch, verifyCitations } from '../api/research';
+import {
+  autoResearch,
+  discoverPublicationCount,
+  verifyCitations,
+} from '../api/research';
 
 export default function ReferencePanel({
   projectId,
   projectTitle,
   currentEditorText = '',
+  provider = 'groq',
+  model = 'llama3-8b-8192',
   onClose,
   onInsertCitation,
   onReferencesChange,
@@ -51,8 +60,13 @@ export default function ReferencePanel({
   const [searchQuery, setSearchQuery] = useState('');
   const [yearFrom, setYearFrom] = useState('');
   const [yearTo, setYearTo] = useState('');
+  const [batchLimit, setBatchLimit] = useState(25);
   const [researchPage, setResearchPage] = useState(1);
   const [researching, setResearching] = useState(false);
+  const [checkingCount, setCheckingCount] = useState(false);
+  const [discoverySummary, setDiscoverySummary] = useState(null);
+  const [retrievalProgress, setRetrievalProgress] = useState('');
+  const stopFetchRef = React.useRef(false);
 
   // Manual Add state
   const [manualTitle, setManualTitle] = useState('');
@@ -81,6 +95,20 @@ export default function ReferencePanel({
   const [verifying, setVerifying] = useState(false);
   const [verifyReport, setVerifyReport] = useState(null);
   const [syncingInternal, setSyncingInternal] = useState(false);
+
+  // Clean & Extract Relevant References Modal state
+  const [justSourcedCount, setJustSourcedCount] = useState(0);
+  const [cleanerOpen, setCleanerOpen] = useState(false);
+  const [cleanerLoading, setCleanerLoading] = useState(false);
+  const [cleanerDeleting, setCleanerDeleting] = useState(false);
+  const [cleanerStrictness, setCleanerStrictness] = useState('recall_first');
+  const [cleanerTitleOverride, setCleanerTitleOverride] = useState('');
+  const [cleanerReport, setCleanerReport] = useState(null);
+  const [cleanerTab, setCleanerTab] = useState('all'); // 'all' | 'relevant' | 'supporting' | 'irrelevant' | 'remove'
+  const [selectedRemoveIds, setSelectedRemoveIds] = useState([]);
+  const [cleanerSteps, setCleanerSteps] = useState([]);
+  const [cleanerThinking, setCleanerThinking] = useState([]);
+  const cleanerLogRef = React.useRef(null);
 
   const loadRefs = () => {
     if (!projectId) return;
@@ -302,48 +330,118 @@ export default function ReferencePanel({
     }
   };
 
-  // Find More Papers / Auto-Research
+  // Step 1: Check how many publications match the query & year range
   const handleFindMore = async (customQuery = null) => {
-    if (!projectTitle && !customQuery) return;
-    setResearching(true);
+    if (!projectTitle && !customQuery && !searchQuery.trim()) return;
+    setCheckingCount(true);
     setError('');
     setNotification(null);
+    setDiscoverySummary(null);
 
     const q = customQuery !== null ? customQuery : searchQuery.trim();
-    const pageToUse = q ? 1 : researchPage + 1;
-
     try {
-      const res = await autoResearch(
+      const res = await discoverPublicationCount(
         projectId,
         projectTitle,
-        8,
-        pageToUse,
         q || null,
         yearFrom || null,
         yearTo || null
       );
-      const newCount = res.data?.new_count ?? 0;
-      const totalCount = res.data?.total_references ?? references.length + newCount;
+      setDiscoverySummary({
+        ...res.data,
+        requestedQuery: q || null,
+      });
+    } catch {
+      setError('Failed to check matching publications. Check network connection.');
+    } finally {
+      setCheckingCount(false);
+    }
+  };
 
-      if (newCount > 0) {
+  // Step 2: Author confirms & asks it to proceed by getting the publications
+  const handleProceedRetrieve = async (forceFetchAll = null) => {
+    if (!discoverySummary) return;
+    const hasRange = Boolean(discoverySummary.has_year_range || yearFrom || yearTo);
+    const shouldFetchAll = forceFetchAll !== null ? forceFetchAll : hasRange;
+    const q = discoverySummary.requestedQuery;
+
+    setResearching(true);
+    setError('');
+    setNotification(null);
+    stopFetchRef.current = false;
+
+    let currentPage = shouldFetchAll ? 1 : (q ? 1 : researchPage + 1);
+    let totalAdded = 0;
+    let latestTotalRefs = references.length;
+    let exhausted = false;
+    let loopSafety = 0;
+
+    try {
+      while (!exhausted && !stopFetchRef.current && loopSafety < 25) {
+        loopSafety += 1;
+        setRetrievalProgress(
+          shouldFetchAll
+            ? `Retrieving all publications in range (batch ${loopSafety})... ${totalAdded} added so far`
+            : `Retrieving up to ${batchLimit} publications...`
+        );
+
+        const res = await autoResearch(
+          projectId,
+          projectTitle,
+          shouldFetchAll ? 500 : batchLimit,
+          currentPage,
+          q || null,
+          yearFrom || null,
+          yearTo || null,
+          shouldFetchAll
+        );
+
+        const newCount = res.data?.new_count ?? 0;
+        totalAdded += newCount;
+        latestTotalRefs = res.data?.total_references ?? references.length + totalAdded;
+        exhausted = Boolean(res.data?.sources_exhausted);
+        currentPage = res.data?.next_page || currentPage + 1;
+
+        if (totalAdded > 0) {
+          loadRefs();
+        }
+
+        if (!shouldFetchAll) {
+          if (!q) setResearchPage(currentPage - 1);
+          break;
+        }
+      }
+
+      if (totalAdded > 0) {
         setNotification({
           type: 'success',
-          text: `Found & registered ${newCount} peer-reviewed paper${newCount > 1 ? 's' : ''}! (${totalCount} total)`,
+          text: `Retrieved & registered ${totalAdded} peer-reviewed paper${totalAdded > 1 ? 's' : ''}! (${latestTotalRefs} total)`,
         });
-        if (!q) setResearchPage(pageToUse);
+        setJustSourcedCount(totalAdded);
+        setDiscoverySummary(null);
         loadRefs();
         setMode('list');
       } else {
         setNotification({
           type: 'info',
-          text: 'No additional papers found for this exact query. Try another keyword above.',
+          text: 'No additional verifiable papers remained in that range (all available matches may already be in your ledger).',
         });
-        if (!q) setResearchPage((p) => p + 1);
       }
     } catch {
-      setError('Failed to fetch literature. Check network connection.');
+      if (totalAdded > 0) {
+        loadRefs();
+        setJustSourcedCount(totalAdded);
+        setNotification({
+          type: 'info',
+          text: `Retrieved ${totalAdded} publications before connection interrupted.`,
+        });
+      } else {
+        setError('Failed to retrieve publications. Check network connection.');
+      }
     } finally {
       setResearching(false);
+      setRetrievalProgress('');
+      stopFetchRef.current = false;
     }
   };
 
@@ -398,6 +496,111 @@ export default function ReferencePanel({
       setSyncingInternal(false);
     }
   };
+
+  useEffect(() => {
+    if (cleanerLogRef.current) {
+      cleanerLogRef.current.scrollTop = cleanerLogRef.current.scrollHeight;
+    }
+  }, [cleanerThinking, cleanerLoading]);
+
+  // Analyze & Clean References against Article Title
+  const handleAnalyzeRelevance = async (strictOverride = null) => {
+    const strictMode = strictOverride || cleanerStrictness;
+    setCleanerLoading(true);
+    setError('');
+    setCleanerReport(null);
+    setCleanerSteps([]);
+    setCleanerThinking([]);
+    try {
+      const data = await analyzeReferencesRelevanceStream(
+        projectId,
+        {
+          titleOverride: cleanerTitleOverride.trim() || projectTitle || null,
+          strictness: strictMode,
+          provider,
+          model,
+        },
+        (event) => {
+          if (event.type === 'stage') {
+            setCleanerSteps((prev) => [
+              ...prev.map((s) => ({ ...s, status: 'done' })),
+              {
+                key: event.key,
+                label: event.label,
+                detail: event.detail,
+                status: 'active',
+              },
+            ]);
+          } else if (event.type === 'thinking') {
+            setCleanerThinking((prev) => [...prev, event.text]);
+          }
+        }
+      );
+      if (!data) {
+        throw new Error('The analysis ended without a result.');
+      }
+      setCleanerReport(data);
+      const autoRemove = (data?.results || [])
+        .filter((r) => r.recommended_action === 'remove' && !r.is_cited_in_manuscript)
+        .map((r) => r.id);
+      setSelectedRemoveIds(autoRemove);
+      setCleanerTab('all');
+      setCleanerSteps((prev) => prev.map((s) => ({ ...s, status: 'done' })));
+    } catch (err) {
+      setError('Relevance analysis failed: ' + (err?.message || 'Unknown error'));
+    } finally {
+      setCleanerLoading(false);
+    }
+  };
+
+  const handleOpenCleaner = (autoAnalyze = true) => {
+    setCleanerTitleOverride(projectTitle || '');
+    setCleanerOpen(true);
+    if (autoAnalyze && references.length > 0) {
+      handleAnalyzeRelevance(cleanerStrictness);
+    }
+  };
+
+  const toggleRemoveId = (id, isCited = false) => {
+    if (isCited) return;
+    setSelectedRemoveIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleApplyCleanBatch = async () => {
+    if (selectedRemoveIds.length === 0) return;
+    setCleanerDeleting(true);
+    setError('');
+    try {
+      const res = await cleanReferencesBatch(projectId, selectedRemoveIds);
+      const deletedCount = res.data?.deleted_count || 0;
+      const remaining = res.data?.remaining_count ?? references.length - deletedCount;
+      setCleanerOpen(false);
+      setCleanerReport(null);
+      setSelectedRemoveIds([]);
+      setJustSourcedCount(0);
+      loadRefs();
+      setNotification({
+        type: 'success',
+        text: `Cleaned ${deletedCount} off-topic reference${deletedCount !== 1 ? 's' : ''}; kept ${remaining} relevant sources.`,
+      });
+    } catch (err) {
+      setError('Failed to clean selected references: ' + (err?.response?.data?.detail || err.message));
+    } finally {
+      setCleanerDeleting(false);
+    }
+  };
+
+  const activeCleanerStep =
+    cleanerSteps.find((s) => s.status === 'active') || cleanerSteps[cleanerSteps.length - 1] || null;
+
+  const cleanerFilteredResults = useMemo(() => {
+    const items = cleanerReport?.results || [];
+    if (cleanerTab === 'all') return items;
+    if (cleanerTab === 'remove') return items.filter((r) => selectedRemoveIds.includes(r.id));
+    return items.filter((r) => r.verdict === cleanerTab);
+  }, [cleanerReport, cleanerTab, selectedRemoveIds]);
 
   return (
     <div className="flex flex-col h-full gap-3 text-gray-800">
@@ -462,28 +665,67 @@ export default function ReferencePanel({
         </button>
       </div>
 
-      {/* Quick Action Strip (Sync Internal & Verify Citations) */}
-      <div className="flex items-center gap-1.5 p-1 bg-gray-50 rounded-lg border border-gray-100 text-xs">
+      {/* Quick Action Strip (Sync Internal, Verify Citations & Clean by Title) */}
+      <div className="grid grid-cols-3 gap-1.5 p-1 bg-gray-50 rounded-lg border border-gray-100 text-[11px]">
         <button
           onClick={handleSyncInternal}
           disabled={syncingInternal}
-          className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 bg-white hover:bg-indigo-50 border border-gray-200 rounded text-indigo-700 font-semibold shadow-2xs transition"
+          className="flex items-center justify-center gap-1 py-1.5 px-1.5 bg-white hover:bg-indigo-50 border border-gray-200 rounded text-indigo-700 font-semibold shadow-2xs transition"
           title="Detect citations in section text and add missing ones to reference list with search links"
         >
-          {syncingInternal ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-          <span>Sync Citations</span>
+          {syncingInternal ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+          <span className="truncate">Sync</span>
         </button>
 
         <button
           onClick={handleVerifyInline}
           disabled={verifying}
-          className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2 bg-white hover:bg-emerald-50 border border-gray-200 rounded text-emerald-700 font-semibold shadow-2xs transition"
+          className="flex items-center justify-center gap-1 py-1.5 px-1.5 bg-white hover:bg-emerald-50 border border-gray-200 rounded text-emerald-700 font-semibold shadow-2xs transition"
           title="Verify in-text citations against reference ledger"
         >
-          {verifying ? <Loader2 size={12} className="animate-spin" /> : <ShieldCheck size={12} />}
-          <span>Verify Grounding</span>
+          {verifying ? <Loader2 size={11} className="animate-spin" /> : <ShieldCheck size={11} />}
+          <span className="truncate">Verify</span>
+        </button>
+
+        <button
+          onClick={() => handleOpenCleaner(true)}
+          disabled={references.length === 0}
+          className="flex items-center justify-center gap-1 py-1.5 px-1.5 bg-white hover:bg-amber-50 disabled:opacity-50 border border-amber-200 rounded text-amber-800 font-semibold shadow-2xs transition"
+          title="Extract references most relevant to your article title and eliminate off-topic ones"
+        >
+          <Filter size={11} />
+          <span className="truncate">Clean by Title</span>
         </button>
       </div>
+
+      {/* Post-Sourcing Relevance Cleaner Prompt */}
+      {justSourcedCount > 0 && (
+        <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="font-semibold text-amber-950 text-[11px]">
+              Added {justSourcedCount} new reference{justSourcedCount !== 1 ? 's' : ''}. Filter to keep the best matches?
+            </p>
+            <p className="text-[10px] text-amber-800">
+              Extracts papers aligned with your title while protecting supporting &amp; cited sources.
+            </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              onClick={() => handleOpenCleaner(true)}
+              className="bg-amber-700 hover:bg-amber-600 text-white text-[11px] font-semibold px-2.5 py-1 rounded-md shadow-2xs transition"
+            >
+              Clean Now
+            </button>
+            <button
+              onClick={() => setJustSourcedCount(0)}
+              className="text-amber-700 hover:text-amber-950 p-0.5"
+              title="Dismiss"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Notifications */}
       {notification && (
@@ -545,12 +787,17 @@ export default function ReferencePanel({
       {/* MODE 1: SEARCH & DISCOVER LITERATURE */}
       {mode === 'find' && (
         <div className="bg-[#FAF8F4] border border-[#E6E2D8] rounded-lg p-3 space-y-2.5 text-xs">
-          <p className="font-semibold text-[#1C1B18] text-xs">Search Verifiable Literature (Strict Year Filter)</p>
+          <p className="font-semibold text-[#1C1B18] text-xs">
+            Search Verifiable Literature (Count First → Proceed to Retrieve)
+          </p>
           <div className="flex gap-1.5">
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setDiscoverySummary(null);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleFindMore();
               }}
@@ -559,10 +806,10 @@ export default function ReferencePanel({
             />
             <button
               onClick={() => handleFindMore()}
-              disabled={researching}
+              disabled={checkingCount || researching}
               className="flex items-center gap-1 bg-[#7A1F2B] hover:bg-[#611722] disabled:opacity-60 text-white text-xs px-3 py-1.5 rounded-md font-medium transition shrink-0"
             >
-              {researching ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
+              {checkingCount ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
               Find
             </button>
           </div>
@@ -575,8 +822,11 @@ export default function ReferencePanel({
                 min="1900"
                 max="2030"
                 value={yearFrom}
-                onChange={(e) => setYearFrom(e.target.value)}
-                placeholder="e.g. 2019"
+                onChange={(e) => {
+                  setYearFrom(e.target.value);
+                  setDiscoverySummary(null);
+                }}
+                placeholder="e.g. 2021"
                 className="w-full border border-[#D8D3C8] bg-white rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#7A1F2B]"
               />
             </div>
@@ -587,21 +837,113 @@ export default function ReferencePanel({
                 min="1900"
                 max="2030"
                 value={yearTo}
-                onChange={(e) => setYearTo(e.target.value)}
-                placeholder="e.g. 2025"
+                onChange={(e) => {
+                  setYearTo(e.target.value);
+                  setDiscoverySummary(null);
+                }}
+                placeholder="e.g. 2026"
                 className="w-full border border-[#D8D3C8] bg-white rounded-md px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-[#7A1F2B]"
               />
             </div>
           </div>
 
+          {!(yearFrom || yearTo) && (
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B6860]">
+              <span>Batch size (without year range):</span>
+              <select
+                value={batchLimit}
+                onChange={(e) => setBatchLimit(Number(e.target.value))}
+                className="border border-[#D8D3C8] bg-white rounded px-2 py-0.5 text-xs text-[#1C1B18]"
+              >
+                <option value={25}>25 articles</option>
+                <option value={50}>50 articles</option>
+                <option value={100}>100 articles</option>
+              </select>
+            </div>
+          )}
+
           <button
             onClick={() => handleFindMore('')}
-            disabled={researching}
+            disabled={checkingCount || researching}
             className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-medium text-[#7A1F2B] bg-white hover:bg-[#F3F0EA] border border-[#D8D3C8] rounded-md transition"
           >
-            {researching ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-            Fetch Verified Papers for Title {yearFrom || yearTo ? `(${yearFrom || '...'}–${yearTo || '...'})` : ''}
+            {checkingCount ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+            Search Publications for Title {yearFrom || yearTo ? `(${yearFrom || '...'}–${yearTo || '...'})` : ''}
           </button>
+
+          {/* Step 1 Announcement + Step 2 Proceed Confirmation */}
+          {discoverySummary && (
+            <div className="bg-white border border-indigo-200 rounded-lg p-3 space-y-2 shadow-2xs">
+              <div className="space-y-1">
+                <p className="font-semibold text-indigo-950 text-xs leading-snug">
+                  {discoverySummary.announcement}
+                </p>
+                <div className="flex flex-wrap gap-1.5 text-[10px]">
+                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 font-medium">
+                    OpenAlex: {(discoverySummary.counts?.openalex ?? 0).toLocaleString()}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 font-medium">
+                    Semantic Scholar: {(discoverySummary.counts?.semantic_scholar ?? 0).toLocaleString()}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-medium">
+                    arXiv: {(discoverySummary.counts?.arxiv ?? 0).toLocaleString()}
+                  </span>
+                  {discoverySummary.already_saved_count > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">
+                      {discoverySummary.already_saved_count} already in ledger
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {retrievalProgress && (
+                <div className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 text-[11px] text-amber-900">
+                  <span className="flex items-center gap-1.5">
+                    <Loader2 size={12} className="animate-spin shrink-0" />
+                    {retrievalProgress}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopFetchRef.current = true;
+                    }}
+                    className="text-[10px] font-bold text-rose-700 hover:underline shrink-0"
+                  >
+                    Stop
+                  </button>
+                </div>
+              )}
+
+              {(discoverySummary.counts?.total_found ?? 0) === 0 ? (
+                <p className="text-[11px] text-amber-800">
+                  No publications found in that range. Try broadening keywords or widening the year range.
+                </p>
+              ) : (
+                <div className="space-y-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleProceedRetrieve()}
+                    disabled={researching}
+                    className="w-full flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white py-2 px-3 rounded-md font-semibold text-xs shadow-2xs transition"
+                  >
+                    {researching ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <CheckCircle2 size={13} />
+                    )}
+                    {discoverySummary.has_year_range
+                      ? `Proceed & Get All Publications (${yearFrom || '...'}–${yearTo || '...'})`
+                      : `Proceed & Get ${batchLimit} Publications`}
+                  </button>
+                  {!discoverySummary.has_year_range && (
+                    <p className="text-[10px] text-gray-500 text-center">
+                      Tip: Set Year From / Year To above to retrieve all matching publications in that range.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -850,6 +1192,362 @@ export default function ReferencePanel({
           );
         })}
       </div>
+
+      {/* CLEAN & FILTER REFERENCES BY TITLE MODAL */}
+      {cleanerOpen && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-2xs flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[88vh] flex flex-col shadow-2xl border border-gray-200 text-xs overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100 bg-[#FAF8F4]">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-lg bg-amber-100 text-amber-800">
+                  <Filter size={16} />
+                </div>
+                <div>
+                  <h3 className="font-bold text-gray-900 text-sm">
+                    Clean References &amp; Extract Most Relevant to Title
+                  </h3>
+                  <p className="text-[11px] text-gray-500">
+                    Hybrid AI + stem/synonym audit ensures important foundational &amp; cited references are never missed.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setCleanerOpen(false)}
+                className="p-1 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Controls Bar */}
+            <div className="px-5 py-3 bg-gray-50/70 border-b border-gray-100 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-semibold text-gray-600 uppercase tracking-wider mb-1">
+                    Target Article Title
+                  </label>
+                  <input
+                    type="text"
+                    value={cleanerTitleOverride}
+                    onChange={(e) => setCleanerTitleOverride(e.target.value)}
+                    placeholder="Project title..."
+                    className="w-full border border-gray-300 bg-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold text-gray-600 uppercase tracking-wider mb-1">
+                    Protection Mode
+                  </label>
+                  <select
+                    value={cleanerStrictness}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setCleanerStrictness(next);
+                      handleAnalyzeRelevance(next);
+                    }}
+                    className="w-full border border-gray-300 bg-white rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  >
+                    <option value="recall_first">Recall-First (Safe — Keep Supporting)</option>
+                    <option value="balanced">Balanced (Review Borderline)</option>
+                    <option value="strict">Strict (Direct Title Match Only)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {cleanerReport?.summary ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                      {cleanerReport.summary.relevant_count} Relevant
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-semibold">
+                      {cleanerReport.summary.supporting_count} Supporting
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold">
+                      {cleanerReport.summary.irrelevant_count} Irrelevant
+                    </span>
+                    {cleanerReport.summary.cited_protected_count > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold">
+                        🛡️ {cleanerReport.summary.cited_protected_count} Cited &amp; Protected
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-gray-500">
+                    Analyzing {references.length} stored reference{references.length !== 1 ? 's' : ''}...
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => handleAnalyzeRelevance()}
+                  disabled={cleanerLoading}
+                  className="inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-semibold px-3 py-1.5 rounded-lg transition"
+                >
+                  {cleanerLoading ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                  Re-Analyze Relevance
+                </button>
+              </div>
+
+              {/* Filter Tabs */}
+              {cleanerReport && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap gap-1">
+                    {[
+                      { id: 'all', label: `All (${cleanerReport.total_count})` },
+                      { id: 'relevant', label: `Relevant (${cleanerReport.summary?.relevant_count || 0})` },
+                      { id: 'supporting', label: `Supporting (${cleanerReport.summary?.supporting_count || 0})` },
+                      { id: 'irrelevant', label: `Irrelevant (${cleanerReport.summary?.irrelevant_count || 0})` },
+                      { id: 'remove', label: `Marked to Remove (${selectedRemoveIds.length})` },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setCleanerTab(t.id)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
+                          cleanerTab === t.id
+                            ? 'bg-gray-900 text-white'
+                            : 'bg-white border border-gray-200 text-gray-600 hover:bg-gray-100'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedRemoveIds(
+                          (cleanerReport.results || [])
+                            .filter((r) => r.verdict === 'irrelevant' && !r.is_cited_in_manuscript)
+                            .map((r) => r.id)
+                        )
+                      }
+                      className="text-rose-700 hover:underline font-medium"
+                    >
+                      Select All Irrelevant
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRemoveIds([])}
+                      className="text-gray-600 hover:underline"
+                    >
+                      Clear Selection
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Results List */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
+              {cleanerLoading ? (
+                <div className="space-y-3">
+                  {/* Current stage banner */}
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2">
+                    <div className="flex items-center gap-2 text-amber-900 font-semibold text-xs">
+                      <Loader2 size={14} className="animate-spin shrink-0" />
+                      <span>{activeCleanerStep?.label || 'Starting reference audit'}...</span>
+                    </div>
+                    {activeCleanerStep?.detail && (
+                      <p className="text-[11px] text-amber-900/80 leading-snug">
+                        {activeCleanerStep.detail}
+                      </p>
+                    )}
+                    {cleanerSteps.length > 0 && (
+                      <ol className="space-y-1.5 pt-1 border-t border-amber-200/70">
+                        {cleanerSteps.map((step, idx) => (
+                          <li key={`${step.key}-${idx}`} className="flex items-start gap-2 text-[11px]">
+                            {step.status === 'done' ? (
+                              <CheckCircle2 size={12} className="text-emerald-600 mt-0.5 shrink-0" />
+                            ) : (
+                              <Loader2 size={12} className="animate-spin text-amber-700 mt-0.5 shrink-0" />
+                            )}
+                            <div className="min-w-0">
+                              <span
+                                className={`font-semibold ${
+                                  step.status === 'done' ? 'text-gray-600' : 'text-amber-900'
+                                }`}
+                              >
+                                Stage {idx + 1}: {step.label}
+                              </span>
+                              {step.detail && step.status === 'done' && (
+                                <p className="text-gray-500 leading-snug">{step.detail}</p>
+                              )}
+                            </div>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </div>
+
+                  {/* Live thinking / decision log */}
+                  {cleanerThinking.length > 0 && (
+                    <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                        <Sparkles size={11} /> Live decision log
+                      </div>
+                      <div ref={cleanerLogRef} className="max-h-56 overflow-y-auto space-y-1 pr-1">
+                        {cleanerThinking.map((line, idx) => (
+                          <p key={idx} className="text-[11px] text-gray-700 leading-snug flex gap-1.5">
+                            <span className="text-gray-400 shrink-0">{idx + 1}.</span>
+                            <span>{line}</span>
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {cleanerThinking.length > 0 && (
+                    <details className="rounded-xl border border-gray-200 bg-gray-50 px-3 py-2">
+                      <summary className="cursor-pointer text-[11px] font-semibold text-gray-600">
+                        View decision log ({cleanerThinking.length} step{cleanerThinking.length !== 1 ? 's' : ''})
+                      </summary>
+                      <div className="mt-2 max-h-48 overflow-y-auto space-y-1 pr-1">
+                        {cleanerThinking.map((line, idx) => (
+                          <p key={idx} className="text-[11px] text-gray-700 leading-snug flex gap-1.5">
+                            <span className="text-gray-400 shrink-0">{idx + 1}.</span>
+                            <span>{line}</span>
+                          </p>
+                        ))}
+                      </div>
+                    </details>
+                  )}
+                  {cleanerFilteredResults.length === 0 ? (
+                    <div className="text-center py-12 text-gray-400">
+                      No references in this view.
+                    </div>
+                  ) : (
+                    cleanerFilteredResults.map((item) => {
+                  const markedRemove = selectedRemoveIds.includes(item.id);
+                  const badgeStyle =
+                    item.verdict === 'relevant'
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : item.verdict === 'supporting'
+                      ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                      : 'bg-rose-50 text-rose-800 border-rose-200';
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => toggleRemoveId(item.id, item.is_cited_in_manuscript)}
+                      className={`border rounded-xl p-3.5 transition cursor-pointer space-y-1.5 ${
+                        markedRemove
+                          ? 'bg-rose-50/50 border-rose-300'
+                          : 'bg-white border-gray-200 hover:border-gray-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={markedRemove}
+                            disabled={item.is_cited_in_manuscript}
+                            onChange={() => toggleRemoveId(item.id, item.is_cited_in_manuscript)}
+                            onClick={(e) => e.stopPropagation()}
+                            className="mt-1 rounded border-gray-300 text-rose-600 focus:ring-rose-500"
+                            title={
+                              item.is_cited_in_manuscript
+                                ? 'Protected: already cited in manuscript'
+                                : 'Check to eliminate this reference'
+                            }
+                          />
+                          <div className="min-w-0 space-y-0.5">
+                            <h4 className="font-semibold text-gray-900 text-xs leading-snug">
+                              {item.title}
+                            </h4>
+                            <p className="text-[11px] text-gray-500">
+                              {(item.authors || []).slice(0, 2).join(', ')}
+                              {(item.authors || []).length > 2 ? ' et al.' : ''}
+                              {item.year ? ` • ${item.year}` : ''}
+                              {item.journal ? ` • ${item.journal}` : ''}
+                              {item.citation_count ? ` • Citations: ${item.citation_count}` : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {item.is_cited_in_manuscript && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                              🛡️ Cited
+                            </span>
+                          )}
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border capitalize ${badgeStyle}`}>
+                            {item.relevance_score}% {item.verdict}
+                          </span>
+                          {item.url && (
+                            <a
+                              href={item.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="p-1 text-indigo-600 hover:bg-indigo-50 rounded"
+                              title="Open source article"
+                            >
+                              <ExternalLink size={12} />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-gray-600 pl-6 leading-relaxed">
+                        {item.reason}
+                      </p>
+
+                      {Array.isArray(item.matched_concepts) && item.matched_concepts.length > 0 && (
+                        <div className="flex flex-wrap gap-1 pl-6">
+                          {item.matched_concepts.map((c, cIdx) => (
+                            <span
+                              key={cIdx}
+                              className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 text-gray-700"
+                            >
+                              {c}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-3 border-t border-gray-100 bg-gray-50 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] text-gray-600">
+                {selectedRemoveIds.length > 0
+                  ? `${selectedRemoveIds.length} reference${selectedRemoveIds.length !== 1 ? 's' : ''} checked for elimination • ${(cleanerReport?.total_count || references.length) - selectedRemoveIds.length} will remain.`
+                  : 'No references marked for elimination. Check any off-topic items above to remove them.'}
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCleanerOpen(false)}
+                  className="px-3.5 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-100 font-medium"
+                >
+                  Keep All &amp; Close
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplyCleanBatch}
+                  disabled={cleanerDeleting || selectedRemoveIds.length === 0}
+                  className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white px-4 py-1.5 rounded-lg font-semibold shadow-xs transition"
+                >
+                  {cleanerDeleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
+                  Eliminate Selected ({selectedRemoveIds.length})
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* EDIT REFERENCE MODAL */}
       {editingRef && (

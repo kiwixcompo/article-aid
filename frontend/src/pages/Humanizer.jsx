@@ -302,19 +302,22 @@ export default function Humanizer() {
   const scoreOk = hasScore(zeroGptReport);
 
   return (
-    <div className="max-w-7xl mx-auto px-6 py-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-slate-200 gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Sparkles className="text-indigo-600" size={26} />
-            AI Humanization Studio
+          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7A1F2B] block mb-1">
+            Editorial Prose Polish
+          </span>
+          <h1 className="font-editorial text-xl sm:text-2xl lg:text-[28px] font-bold text-[#1C1B18] flex items-center gap-2 leading-snug">
+            <Sparkles className="text-indigo-600 shrink-0" size={24} />
+            <span>AI Humanization Studio</span>
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Rewrite AI drafts into natural prose with varied rhythm while protecting empirical facts and citations.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
             <ShieldCheck size={14} />
             Free-Tier Policy Active
@@ -536,7 +539,7 @@ export default function Humanizer() {
         {/* Loop settings */}
         {(selectedProvider === 'stealth' || selectedProvider === 'kiwix' || selectedProvider === 'zerogpt_loop') && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-4 max-w-md">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-md">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Max refinement passes (0-15)</label>
                 <input
@@ -602,7 +605,7 @@ export default function Humanizer() {
             </div>
           </label>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={handleLoadSample}
@@ -723,7 +726,7 @@ export default function Humanizer() {
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               <span className="text-xs font-medium text-slate-500">
                 {outputWordCount} words
                 {inputWordCount > 0 && outputWordCount > 0 && (

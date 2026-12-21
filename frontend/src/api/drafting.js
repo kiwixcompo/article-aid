@@ -100,3 +100,5 @@ export const verifySectionBackground = (
 
 export const getSectionCheckStatus = (sectionId) =>
   client.get(`/drafting/section/${sectionId}/check-status`);
+
+export const getStyleGuide = () => client.get('/drafting/style-guide');

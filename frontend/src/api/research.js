@@ -1,23 +1,46 @@
 import client from './client';
 
-export const autoResearch = (
+export const discoverPublicationCount = (
   projectId,
   title,
-  limit = 10,
-  page = 1,
   query = null,
   yearFrom = null,
   yearTo = null
 ) =>
-  client.post('/research/auto-research', {
+  client.post('/research/discover-count', {
     project_id: projectId,
     title,
-    limit,
-    page,
     query: query || null,
     year_from: yearFrom ? parseInt(yearFrom, 10) : null,
     year_to: yearTo ? parseInt(yearTo, 10) : null,
   });
+
+export const autoResearch = (
+  projectId,
+  title,
+  limit = 25,
+  page = 1,
+  query = null,
+  yearFrom = null,
+  yearTo = null,
+  fetchAll = false
+) =>
+  client.post(
+    '/research/auto-research',
+    {
+      project_id: projectId,
+      title,
+      limit,
+      page,
+      query: query || null,
+      year_from: yearFrom ? parseInt(yearFrom, 10) : null,
+      year_to: yearTo ? parseInt(yearTo, 10) : null,
+      fetch_all: fetchAll,
+    },
+    {
+      timeout: fetchAll ? 180000 : 60000,
+    }
+  );
 
 export const verifyCitations = (projectId, text) =>
   client.post('/research/verify-citations', {

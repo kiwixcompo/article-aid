@@ -129,15 +129,15 @@ export default function SavedTopics() {
   });
 
   return (
-    <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 text-[#7A1F2B]">
-            <Bookmark size={20} />
-            <span className="text-xs font-semibold uppercase tracking-wider">Topic Bank</span>
+            <Bookmark size={18} />
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">Topic Bank</span>
           </div>
-          <h1 className="font-editorial text-2xl font-bold text-[#1C1B18] mt-1">
+          <h1 className="font-editorial text-xl sm:text-2xl lg:text-[28px] font-bold text-[#1C1B18] mt-1 leading-snug">
             Saved Research Topics
           </h1>
           <p className="text-xs text-[#6B6860] mt-1">
@@ -147,7 +147,7 @@ export default function SavedTopics() {
 
         <button
           onClick={() => setShowAddForm((v) => !v)}
-          className="inline-flex items-center gap-1.5 bg-[#7A1F2B] hover:bg-[#611722] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-sm transition shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 bg-[#7A1F2B] hover:bg-[#611722] text-white text-xs font-medium px-4 py-2.5 rounded-lg shadow-sm transition shrink-0"
         >
           <Plus size={14} />
           Save New Topic
@@ -219,7 +219,7 @@ export default function SavedTopics() {
             className="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#7A1F2B]/25"
           />
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {['all', 'saved', 'in_progress', 'used'].map((st) => (
             <button
               key={st}

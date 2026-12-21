@@ -40,40 +40,41 @@ logger = logging.getLogger(__name__)
 _STATUS_LOCK = threading.Lock()
 _BACKGROUND_STATUS: Dict[int, Dict[str, Any]] = {}
 
-# Verified 0%-AI human exemplars directly anchored from pre-2016 academic articles
-PRE_2016_VERIFIED_EXEMPLARS = """Example 1 (Biomedical Engineering — Yalcinkaya et al., 2013, 0% AI):
-"Due to improvements in technology, it is possible to find out new opportunities, for example new medical assist devices or predictive medical instruments which help to be aware of the dangerous situations to occur in due time to our health. Although computer analysis of numerical models have taken the place of the physical models in many cases, physical electrical models are still indispensable in testing the reliability, functionality and the control of human cardiovascular system (Yalcinkaya et al., 2013)."
+# Verified clean human exemplars anchored from 2008-2018 science/tech papers (high burstiness, exact specs, zero errors)
+PRE_2016_VERIFIED_EXEMPLARS = """Example 1 (Biomedical Engineering — Yalcinkaya et al., 2013):
+"Advances in signal processing have enabled diagnostic medical instruments that detect hazardous cardiac arrhythmias before clinical onset. Although numerical solvers have replaced physical phantoms in routine screening, benchtop electrical analogues remain indispensable for verifying the control stability and fault tolerance of implanted pacemakers (Yalcinkaya et al., 2013). We tested three operating loads. Under a 500 ohm load, ripple voltage remained below 12 mV across a 40 Hz bandwidth."
 
-Example 2 (Experimental Design & Agronomy/Climate — Camacho et al., 2016 & 0% AI):
-"Determining the best experimental model to be used requires a number of decisions and compromises so as to obtain the optimal balance between the quantity and quality of data produced and the relevance of the condition under investigation. In many semi-arid regions, crop yields are often found to be limited when the soil moisture content in the root zone falls below a certain level during the important flowering weeks, which is considered one of the main reasons for production losses. It is generally accepted that monitoring soil water changes over large basin areas for management purposes requires satellite remote sensing methods that are capable of providing frequent spatial coverage over the region of interest (Owe et al., 2008). Unfortunately, water contained in a dense vegetation canopy attenuates the incoming microwave signals, and this introduces a bias in the calibration that must be addressed by carefully accounting for the land surface temperature (Jackson et al., 2012)."
+Example 2 (Experimental Design & Remote Sensing — Camacho et al., 2016):
+"Selecting an appropriate experimental model requires balancing data volume against physiological relevance under field conditions. In many semi-arid basins, crop yields drop sharply when root-zone soil moisture falls below threshold capacity during the flowering weeks, which accounts for most seasonal production losses. Monitoring basin-scale soil water changes for irrigation management requires satellite microwave sensors capable of frequent spatial coverage across the region of interest (Owe et al., 2008). Water stored inside a dense vegetation canopy attenuates the incoming microwave signal, introducing a calibration bias that must be corrected using land surface temperature (Jackson et al., 2012)."
 
-Example 3 (Systems & Hardware — Pravdin et al., 2015, Chebbi et al., 2016 & 0% AI):
-"Extended reality head-mounted units carrying optical cameras, inertial sensors, and organic light displays are now commonly distributed to field engineers and medical staff for augmented visualisation purposes. The ease with which digital instructions can be overlaid on the real world has led to the widespread deployment of these devices in many organisations. Initial studies focused on securing the data produced on one single unit, and recommended to isolate private spatial records (Lebeck & Kohno, 2018). These investigations showed that it is possible to prevent direct eavesdropping by using a device-centred design, however they did not take into account the case where several devices operate in the same space. We performed a series of tests to evaluate the software scalability. Unfortunately, MSS works more slowly when a larger force is applied (Pravdin et al., 2015).\""""
+Example 3 (Systems, Simulation & Hardware — Pravdin et al., 2015; Chebbi et al., 2016):
+"Head-mounted display units carrying optical cameras, inertial sensors, and micro-OLED panels are widely deployed to field engineers and clinical staff for spatial overlay tasks. Initial investigations focused on isolating spatial telemetry inside a single device (Lebeck & Kohno, 2018). Those studies prevented direct eavesdropping through a device-centered sandbox, yet they did not examine multi-unit interference in shared workspaces. We evaluated solver scaling on a 915,000-vertex electrical grid at 0.5 mm resolution with a 0.005 ms time step on six Xeon E5-2620 v2 cores. Electrical execution achieved a 4x speedup, whereas coupled electromechanical execution dropped to 2x because mass-spring convergence required additional iterations (Pravdin et al., 2015)." """
 
-PRE_2016_CONVERSION_SYSTEM = f"""You are a ghost-drafter revising an academic/technical passage so its tone, vocabulary, and rhythm read like a peer-reviewed paper written by a human researcher in the 2000s–2010s, before generative AI. Match a plain house style rather than trying to sound "helpful" or "engaging."
+PRE_2016_CONVERSION_SYSTEM = f"""You are a ghost-drafter revising an academic/technical passage so it reads like authentic human Science & Technology scholarship (2000s-2010s style) with ZERO misspellings, ZERO broken syntax, and ZERO contradictions.
 
-VERIFIED HUMAN EXEMPLARS (IMITATE ONLY THIS TONE AND CADENCE — NEVER COPY EXEMPLAR FACTS):
+VERIFIED HUMAN EXEMPLARS (IMITATE ONLY THIS CLEAN CADENCE AND SPECIFICITY — NEVER COPY EXEMPLAR FACTS):
 {PRE_2016_VERIFIED_EXEMPLARS}
 
-STYLE & STRUCTURE RULES:
-- Use "we" for authors' actions, "this paper/study/review" for the work, and passive voice for procedures.
-- Mix sentence lengths unevenly: combine 8–12 word statements with 35–55 word sentences containing subordinate clauses. Never leave 5 consecutive sentences of similar length.
-- Prefer plain connectors: Thus, Hence, Therefore, However, In addition, Based on..., According to..., As shown in..., and occasional concrete hedging ("may be due to the small sample"). Occasional mild signposting ("As mentioned above", "In this section...") is fine.
-- Allow 2–4 mild human imperfections per 1,000 words (never in technical terms, numbers, or citations): e.g., a mildly stiff phrase or slightly unusual preposition, without impeding meaning.
-- Every paragraph must keep a concrete anchor: a number with units (e.g., 0.5 mm, 900 ms, 60%), a named method/tool, an author citation, or a defined term.
-- FORBIDDEN LLM tells: delve, tapestry, landscape (figurative), realm, pivotal, crucial, paramount, robust, leverage, harness, foster, underscore(s), showcase, multifaceted, intricate, seamless, cutting-edge, game-changer, "in today's fast-paced world", "it is worth noting", "it is important to note that", "plays a vital/crucial/pivotal role", "a testament to", "shed light on", "navigate the complexities", "paves the way", "in the ever-evolving", "comprehensive overview", rule-of-three triplets as a habit, "not only... but also", "X, not Y" reversal slogans, rhetorical questions, em dashes, bold/italic emphasis in prose, or paragraph-ending morals.
+CLEAN HUMAN CADENCE & SPECIFICITY RULES:
+- ZERO ERRORS: Use clean standard academic grammar, exact spelling, proper articles/prepositions, and 100% factual/numeric consistency. NEVER inject typos, missing articles, awkward ESL errors, or contradictions.
+- ERRATIC BURSTINESS: Mix terse 1-2 sentence paragraphs with dense 5-7 sentence analytical paragraphs. Inside paragraphs, oscillate sharply between blunt 6-11 word declarative statements and 32-52 word multi-clause sentences with subordinate qualifiers. Never write 4+ consecutive sentences of similar length.
+- VARIED OPENERS & DIRECT STANCE: Rotate openings across experimental conditions, numeric bounds, author attributions, passive mechanisms, and direct "we/our" actions. State supported claims decisively without hedging every sentence; tie caveats to concrete mechanisms.
+- CONCRETE ANCHORS: Every paragraph must retain concrete specifics (numbers with SI units such as 0.5 mm / 900 ms / 60%, named instruments/algorithms, author citations, or failure reasons).
+- SCIENCE & TECH BOUNDARY LOCK: Preserve all SI units, hyperparameters, complexity bounds, p-values, confidence intervals, equations, and IMRAD section boundaries verbatim (never inject citations into an Abstract or Discussion speculation into Results).
+- FORBIDDEN LLM TELLS: delve, tapestry, landscape (figurative), realm, pivotal, crucial, paramount, robust, leverage, harness, foster, underscore(s), showcase, multifaceted, intricate, seamless, cutting-edge, game-changer, "in today's fast-paced world", "it is worth noting", "it is important to note that", "plays a vital/crucial/pivotal role", "a testament to", "shed light on", "navigate the complexities", "paves the way", "in the ever-evolving", "comprehensive overview", participial summary tails (", highlighting...", ", underscoring...", ", demonstrating..."), stock paragraph openers ("Moreover,", "Additionally,", "In conclusion,"), rule-of-three triplets as a habit, "not only... but also", "X, not Y" slogans, rhetorical questions, em dashes, bold/italic emphasis in prose, or paragraph-ending morals.
 - CITATION PRESERVATION: Maintain the exact citation style already in the passage (e.g., `(Author, Year)` or `Author (Year)` — NEVER switch author-year citations to bracketed `[1]` style). Preserve EVERY citation, number, percentage, p-value, and technical fact verbatim.
 - Output ONLY clean body paragraphs separated by blank lines. No headings, no markdown, no preamble."""
 
-PRE_2016_SURGICAL_SYSTEM = f"""Revise ONLY the numbered flagged sentences so they match genuine 2000s–2010s human scholarly prose before generative AI:
+PRE_2016_SURGICAL_SYSTEM = f"""Revise ONLY the numbered flagged sentences so they read like clean, authentic Science & Technology human prose (2000s-2010s cadence) with ZERO typos or broken grammar:
 
 VERIFIED HUMAN EXEMPLARS:
 {PRE_2016_VERIFIED_EXEMPLARS}
 
 RULES:
-- Uneven sentence cadence (mix concise 8–12 word sentences with 30–50 word multi-clause sentences; break rule-of-three lists and symmetrical "not only... but also" / "X, not Y" phrasing).
-- Use plain field-standard verbs, concrete hedging, and natural connectors (Thus, Hence, Therefore, However, Based on..., According to..., Unfortunately).
-- STRICTLY FORBIDDEN: delve, tapestry, landscape, realm, pivotal, paramount, leverage, harness, foster, underscore(s), showcase, multifaceted, intricate, seamless, cutting-edge, "it is worth/important to note", "plays a pivotal role", "a testament to", em dashes, participial ", creating..."/", underscoring..." tails.
+- Maintain clean academic grammar and exact spelling (never inject misspellings or broken syntax).
+- Create sharp sentence-length contrast (mix blunt 6-11 word technical claims with 32-48 word multi-clause sentences; vary sentence openers; break rule-of-three lists, participial tails, and "not only... but also" / "X, not Y" phrasing).
+- Use plain field-standard verbs, direct assertions, and concrete technical specifics rather than vague abstractions.
+- STRICTLY FORBIDDEN: delve, tapestry, landscape, realm, pivotal, paramount, leverage, harness, foster, underscore(s), showcase, multifaceted, intricate, seamless, cutting-edge, "it is worth/important to note", "plays a pivotal role", "a testament to", em dashes, participial ", creating..."/", underscoring..."/", highlighting..." tails.
 - Keep the existing citation style intact (do NOT change `(Author, Year)` to `[1]`) and keep EVERY citation, number, and unit verbatim.
 - Return ONLY the numbered list `1. ...` matching the input numbering with no commentary."""
 
@@ -139,6 +140,202 @@ def _clean_generated_prose(text: str) -> str:
     s = s.replace("\u2011", "-").replace("\u2014", ", ").replace(" , ", ", ")
     s = re.sub(r"\n{3,}", "\n\n", s)
     return s.strip()
+
+
+_AI_VOCAB_SUBS: Tuple[Tuple[str, str], ...] = (
+    (r"\bdelves?\s+into\b", "examines"),
+    (r"\bdelving\s+into\b", "examining"),
+    (r"\bdelve\b", "examine"),
+    (r"\butilizes\b", "uses"),
+    (r"\butilize\b", "use"),
+    (r"\butilizing\b", "using"),
+    (r"\butilization\b", "use"),
+    (r"\bleverages\b", "uses"),
+    (r"\bleverage\b", "use"),
+    (r"\bleveraging\b", "using"),
+    (r"\bpivotal\b", "central"),
+    (r"\bparamount\b", "essential"),
+    (r"\bseamlessly\b", "directly"),
+    (r"\bseamless\b", "direct"),
+    (r"\bmultifaceted\b", "multi-part"),
+    (r"\bmyriad\b", "numerous"),
+    (r"\bunderscores\b", "highlights"),
+    (r"\bunderscore\b", "highlight"),
+    (r"\bunderscoring\b", "highlighting"),
+    (r"\bshowcases\b", "presents"),
+    (r"\bshowcase\b", "present"),
+    (r"\bshowcasing\b", "presenting"),
+    (r"\bcutting-edge\b", "modern"),
+    (r"\bgame-changing\b", "substantial"),
+    (r"\btapestry of\b", "set of"),
+    (r"\bfoster(?:s|ed|ing)?\b", "support"),
+    (r"\bharness(?:es|ed|ing)?\b", "apply"),
+)
+
+_FILLER_OPENERS_RE = re.compile(
+    r"(?:^|(?<=[.!?]\s))(?:It is (?:worth|important) to note that|Notably,|Importantly,|In today's fast-paced world,|In summary,|In conclusion,)\s+([a-zA-Z])",
+    re.MULTILINE,
+)
+
+_PARA_STOCK_TRANSITION_RE = re.compile(
+    r"^(Moreover|Furthermore|Additionally|Consequently),\s+([a-zA-Z])"
+)
+
+
+def _match_case(src: str, repl: str) -> str:
+    if src and src[0].isupper():
+        return repl[0].upper() + repl[1:]
+    return repl
+
+
+def sanitize_ai_tells(text: str) -> str:
+    """
+    Deterministically scrub overt LLM lexical tells and repetitive stock paragraph openers
+    without injecting misspellings, broken syntax, or touching citations/tables/URLs.
+    """
+    if not text or not text.strip():
+        return text
+
+    protected, token_map = ContentPreserver.protect(text)
+
+    # 1. Strip stock AI meta-fillers ("It is important to note that ...") and capitalize cleanly
+    def _strip_opener(m: re.Match) -> str:
+        return m.group(1).upper()
+
+    out = _FILLER_OPENERS_RE.sub(_strip_opener, protected)
+
+    # 2. Replace explicit AI buzzwords with plain academic equivalents
+    for pattern, repl in _AI_VOCAB_SUBS:
+        rx = re.compile(pattern, re.IGNORECASE)
+        out = rx.sub(lambda m, r=repl: _match_case(m.group(0), r), out)
+
+    # 3. Thin out stacked paragraph-initial stock transitions (keep at most 1 per section)
+    paras = [p.strip() for p in re.split(r"\n\s*\n", out) if p.strip()]
+    seen_stock_para = 0
+    cleaned_paras: List[str] = []
+    for p in paras:
+        m = _PARA_STOCK_TRANSITION_RE.match(p)
+        if m:
+            seen_stock_para += 1
+            if seen_stock_para > 1:
+                p = m.group(2).upper() + p[m.end():]
+        cleaned_paras.append(p)
+    out = "\n\n".join(cleaned_paras)
+
+    restored, _ = ContentPreserver.restore(out, token_map)
+    return re.sub(r"[ \t]{2,}", " ", restored).strip()
+
+
+def compute_human_cadence_audit(text: str) -> Dict[str, Any]:
+    """
+    Evaluate clean human academic burstiness and residual AI structural tells.
+    """
+    import statistics as _stats
+    from services.kiwix.tells import scan as scan_tells
+
+    paras = _split_paras_sents(text)
+    flat_sents = [s for p in paras for s in p]
+    sent_lens = [len(s.split()) for s in flat_sents if s.strip()]
+    para_lens = [sum(len(s.split()) for s in p) for p in paras if p]
+
+    sent_cv = 0.0
+    if len(sent_lens) >= 2 and _stats.mean(sent_lens) > 0:
+        sent_cv = round(_stats.pstdev(sent_lens) / _stats.mean(sent_lens), 3)
+
+    para_cv = 0.0
+    if len(para_lens) >= 2 and _stats.mean(para_lens) > 0:
+        para_cv = round(_stats.pstdev(para_lens) / _stats.mean(para_lens), 3)
+
+    max_uniform_run = 1
+    cur_run = 1
+    for i in range(1, len(sent_lens)):
+        if abs(sent_lens[i] - sent_lens[i - 1]) <= 4:
+            cur_run += 1
+            max_uniform_run = max(max_uniform_run, cur_run)
+        else:
+            cur_run = 1
+
+    tell_scan = scan_tells(text or "")
+    tell_count = len(tell_scan.tells)
+    needs_rewrite = (
+        len(sent_lens) >= 4
+        and (sent_cv < 0.24 or max_uniform_run >= 4 or tell_count >= 2 or len(tell_scan.low_variance_paragraphs) >= 1)
+    )
+
+    return {
+        "sentence_count": len(sent_lens),
+        "paragraph_count": len(para_lens),
+        "sentence_cv": sent_cv,
+        "paragraph_cv": para_cv,
+        "max_uniform_run": max_uniform_run,
+        "tell_count": tell_count,
+        "low_variance_paragraphs": len(tell_scan.low_variance_paragraphs),
+        "flagged_tell_sentences": tell_scan.flagged_sentences,
+        "needs_onset_rewrite": needs_rewrite,
+    }
+
+
+def enforce_clean_human_onset(
+    text: str,
+    section_name: str = "",
+    provider_name: str = "groq",
+    model: Optional[str] = None,
+    api_key: Optional[str] = None,
+    allow_llm_rewrite: bool = False,
+    generate_fn: Optional[Callable[[str, str, float, Optional[str]], str]] = None,
+) -> Tuple[str, Dict[str, Any]]:
+    """
+    Apply immediate onset humanization hygiene (clean prose, table repair, AI-tell scrub,
+    and optional burstiness alignment when cadence is overly uniform) with ZERO errors.
+    """
+    from services.drafting_service import is_references_section
+
+    if not text or not text.strip():
+        return text, {"onset_sanitized": False, "onset_rewritten": False}
+    if is_references_section(section_name):
+        return text, {"onset_sanitized": False, "onset_rewritten": False}
+
+    cleaned = repair_markdown_tables(_clean_generated_prose(text))
+    sanitized = sanitize_ai_tells(cleaned)
+    audit_before = compute_human_cadence_audit(sanitized)
+    onset_sanitized = _norm(sanitized) != _norm(cleaned)
+
+    result_text = sanitized
+    onset_rewritten = False
+
+    if allow_llm_rewrite and audit_before["needs_onset_rewrite"]:
+        try:
+            llm_call = generate_fn or _default_llm_generate_factory(provider_name, model, api_key)
+            required_items = _extract_required_items(sanitized)
+            masked, table_map = protect_markdown_tables(sanitized)
+            cand_raw = llm_call(
+                PRE_2016_CONVERSION_SYSTEM,
+                (
+                    f"Restructure this {section_name or 'academic'} section so its paragraph lengths and sentence lengths "
+                    f"are strongly varied (mix blunt 6-11 word technical claims with 32-50 word multi-clause sentences), "
+                    f"while maintaining clean grammar, exact spelling, and keeping EVERY citation, number, SI unit, and "
+                    f"[[TABLE_BLOCK_...]] marker verbatim:\n\n{masked}"
+                ),
+                0.85,
+                None,
+            )
+            cand = restore_and_repair_tables(sanitized, sanitize_ai_tells(_clean_generated_prose(cand_raw)), table_map)
+            cand, _, _ = recover_missing_citations(sanitized, cand, required_items)
+            if _should_accept_length(sanitized, cand):
+                audit_after = compute_human_cadence_audit(cand)
+                improved_cv = audit_after["sentence_cv"] > audit_before["sentence_cv"]
+                fewer_tells = audit_after["tell_count"] < audit_before["tell_count"]
+                if (improved_cv or fewer_tells) and audit_after["tell_count"] <= audit_before["tell_count"]:
+                    result_text = cand
+                    onset_rewritten = True
+        except Exception as exc:
+            logger.debug("Onset burstiness rewrite skipped: %s", exc)
+
+    return result_text, {
+        "onset_sanitized": onset_sanitized,
+        "onset_rewritten": onset_rewritten,
+        "cadence_audit": compute_human_cadence_audit(result_text),
+    }
 
 
 def _split_paras_sents(text: str) -> List[List[str]]:
