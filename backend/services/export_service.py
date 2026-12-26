@@ -21,6 +21,21 @@ import bs4
 # Journal Template Configuration
 # ---------------------------------------------------------------------------
 JOURNAL_TEMPLATES = {
+    "researchgate": {
+        "id": "researchgate",
+        "name": "ResearchGate Preprint",
+        "font_family": "Arial",
+        "font_size": 11,
+        "line_spacing": 1.15,
+        "space_after": 8,
+        "margins_in": 1.0,
+        "title_size": 18,
+        "title_bold": True,
+        "title_align": "center",
+        "heading_prefix": "none",
+        "reference_style": "hanging",
+        "columns": 1,
+    },
     "apa": {
         "id": "apa",
         "name": "APA 7th Edition (Standard Academic)",
@@ -773,7 +788,7 @@ def export_docx(
 
 
 # ---------------------------------------------------------------------------
-# PDF Export
+# PDF Export (WeasyPrint when available, ReportLab native fallback)
 # ---------------------------------------------------------------------------
 try:
     import weasyprint as _weasyprint
@@ -782,15 +797,439 @@ except Exception:
     _WEASYPRINT_AVAILABLE = False
 
 
-def export_pdf(html_content: str) -> bytes:
-    """Convert HTML string to a PDF and return raw bytes."""
-    if not _WEASYPRINT_AVAILABLE:
-        raise ImportError(
-            "weasyprint is not installed or could not be loaded. "
-            "Install it with: pip install weasyprint"
+def _rl_escape(text: str) -> str:
+    """Escape XML special characters for ReportLab Paragraph markup."""
+    if not text:
+        return ""
+    return html.escape(text, quote=False)
+
+
+def _rl_inline_markup(elem: Any) -> str:
+    """Convert a BeautifulSoup inline element tree to safe ReportLab XML markup."""
+    parts: list[str] = []
+    for child in elem.contents:
+        if isinstance(child, bs4.element.NavigableString):
+            txt = _clean_token_artifacts(str(child))
+            if txt:
+                parts.append(_rl_escape(txt))
+        elif isinstance(child, bs4.element.Tag):
+            tag = child.name.lower()
+            if tag == "br":
+                parts.append("<br/>")
+                continue
+            inner = _rl_inline_markup(child)
+            if not inner.strip():
+                continue
+            if tag in ("strong", "b"):
+                parts.append(f"<b>{inner}</b>")
+            elif tag in ("em", "i"):
+                parts.append(f"<i>{inner}</i>")
+            elif tag == "u":
+                parts.append(f"<u>{inner}</u>")
+            elif tag == "code":
+                parts.append(f'<font name="Courier">{inner}</font>')
+            elif tag == "sup":
+                parts.append(f"<super>{inner}</super>")
+            elif tag == "sub":
+                parts.append(f"<sub>{inner}</sub>")
+            elif tag == "a":
+                parts.append(f'<font color="#1E50B4"><u>{inner}</u></font>')
+            else:
+                parts.append(inner)
+    return "".join(parts)
+
+
+def _safe_rl_paragraph(markup: str, style: Any, fallback_plain: str = ""):
+    """Create a ReportLab Paragraph, falling back to escaped plain text on malformed markup."""
+    from reportlab.platypus import Paragraph
+
+    try:
+        return Paragraph(markup, style)
+    except Exception:
+        plain = fallback_plain or re.sub(r"<[^>]+>", " ", markup)
+        return Paragraph(_rl_escape(_clean_token_artifacts(plain)), style)
+
+
+def export_article_pdf(
+    project: dict,
+    sections: list[dict],
+    references: list[dict],
+    template: str = "apa",
+) -> bytes:
+    """
+    Generate a clean, publication-grade PDF of the manuscript using ReportLab.
+    Cross-platform with zero external native binary dependencies.
+    """
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
+        from reportlab.lib.pagesizes import letter
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.lib.units import inch
+        from reportlab.platypus import (
+            HRFlowable,
+            Paragraph,
+            SimpleDocTemplate,
+            Spacer,
+            Table,
+            TableStyle,
         )
-    pdf_bytes: bytes = _weasyprint.HTML(string=html_content).write_pdf()
-    return pdf_bytes
+    except ImportError as exc:
+        raise ImportError(
+            "reportlab is required for PDF export. Install it with: pip install reportlab"
+        ) from exc
+
+    tpl = JOURNAL_TEMPLATES.get((template or "apa").lower(), JOURNAL_TEMPLATES["apa"])
+    is_sans = tpl["font_family"].lower() == "arial"
+    body_font = "Helvetica" if is_sans else "Times-Roman"
+    bold_font = "Helvetica-Bold" if is_sans else "Times-Bold"
+    italic_font = "Helvetica-Oblique" if is_sans else "Times-Italic"
+
+    margin_pts = tpl["margins_in"] * inch
+    buf = io.BytesIO()
+    title_text = _clean_token_artifacts(project.get("title") or "Untitled Manuscript").strip()
+
+    def _draw_page_chrome(canvas_obj, doc_obj):
+        canvas_obj.saveState()
+        canvas_obj.setFont(body_font, 8.5)
+        canvas_obj.setFillColor(colors.HexColor("#6B7280"))
+        page_num = canvas_obj.getPageNumber()
+        if page_num > 1:
+            short_title = title_text[:65] + ("..." if len(title_text) > 65 else "")
+            canvas_obj.drawString(margin_pts, letter[1] - 0.55 * inch, short_title)
+        canvas_obj.drawRightString(letter[0] - margin_pts, 0.5 * inch, f"Page {page_num}")
+        canvas_obj.restoreState()
+
+    doc = SimpleDocTemplate(
+        buf,
+        pagesize=letter,
+        leftMargin=margin_pts,
+        rightMargin=margin_pts,
+        topMargin=margin_pts,
+        bottomMargin=margin_pts,
+        title=title_text,
+        author=project.get("author_name") or "ArticleAid Author",
+    )
+
+    styles = getSampleStyleSheet()
+    title_align = TA_CENTER if tpl["title_align"] == "center" else TA_LEFT
+
+    title_style = ParagraphStyle(
+        "ManuscriptTitle",
+        parent=styles["Title"],
+        fontName=bold_font,
+        fontSize=min(20, max(15, tpl["title_size"])),
+        leading=min(24, max(19, tpl["title_size"] + 4)),
+        alignment=title_align,
+        textColor=colors.HexColor("#0F172A"),
+        spaceAfter=8,
+    )
+    author_style = ParagraphStyle(
+        "AuthorNames",
+        fontName=bold_font,
+        fontSize=10.5,
+        leading=14,
+        alignment=title_align,
+        textColor=colors.HexColor("#1E293B"),
+        spaceAfter=3,
+    )
+    affil_style = ParagraphStyle(
+        "AuthorAffil",
+        fontName=italic_font,
+        fontSize=9.5,
+        leading=12.5,
+        alignment=title_align,
+        textColor=colors.HexColor("#475569"),
+        spaceAfter=3,
+    )
+    subtitle_style = ParagraphStyle(
+        "JournalSub",
+        fontName=italic_font,
+        fontSize=9,
+        leading=12,
+        alignment=title_align,
+        textColor=colors.HexColor("#64748B"),
+        spaceAfter=10,
+    )
+    base_fs = max(10.0, min(12.0, float(tpl["font_size"])))
+    leading = round(base_fs * max(1.25, min(1.55, float(tpl["line_spacing"]))), 1)
+
+    h1_style = ParagraphStyle(
+        "SecHeading",
+        fontName=bold_font,
+        fontSize=base_fs + 2,
+        leading=base_fs + 6,
+        alignment=TA_LEFT,
+        textColor=colors.HexColor("#0F172A"),
+        spaceBefore=12,
+        spaceAfter=5,
+        keepWithNext=True,
+    )
+    subh_style = ParagraphStyle(
+        "SubHeading",
+        fontName=bold_font,
+        fontSize=base_fs + 0.5,
+        leading=base_fs + 4,
+        alignment=TA_LEFT,
+        textColor=colors.HexColor("#1E293B"),
+        spaceBefore=8,
+        spaceAfter=3,
+        keepWithNext=True,
+    )
+    body_style = ParagraphStyle(
+        "BodyText",
+        fontName=body_font,
+        fontSize=base_fs,
+        leading=leading,
+        alignment=TA_JUSTIFY,
+        textColor=colors.HexColor("#141414"),
+        spaceAfter=6,
+    )
+    abstract_style = ParagraphStyle(
+        "AbstractBody",
+        parent=body_style,
+        leftIndent=18,
+        rightIndent=18,
+        fontSize=base_fs - 0.5,
+        leading=leading - 0.5,
+        spaceAfter=6,
+    )
+    quote_style = ParagraphStyle(
+        "BlockQuote",
+        parent=body_style,
+        fontName=italic_font,
+        leftIndent=22,
+        rightIndent=22,
+        textColor=colors.HexColor("#334155"),
+    )
+    bullet_style = ParagraphStyle(
+        "BulletItem",
+        parent=body_style,
+        leftIndent=18,
+        firstLineIndent=-10,
+        spaceAfter=3,
+    )
+    ref_style = ParagraphStyle(
+        "ReferenceItem",
+        fontName=body_font,
+        fontSize=max(9.0, base_fs - 1.0),
+        leading=max(12.0, leading - 1.5),
+        alignment=TA_LEFT,
+        leftIndent=22,
+        firstLineIndent=-22,
+        textColor=colors.HexColor("#1E1E1E"),
+        spaceAfter=4,
+    )
+
+    story: list[Any] = []
+    story.append(_safe_rl_paragraph(_rl_escape(title_text), title_style, title_text))
+
+    # Authors
+    authors = project.get("authors") or []
+    if not authors and project.get("author_name"):
+        authors = [{
+            "name": project["author_name"],
+            "department": project.get("author_department", ""),
+            "institution": project.get("author_institution", ""),
+            "email": project.get("author_email", ""),
+            "is_corresponding": True,
+        }]
+
+    if authors:
+        names_line = ", ".join(a.get("name", "Author").strip() for a in authors if a.get("name"))
+        if names_line:
+            story.append(_safe_rl_paragraph(_rl_escape(names_line), author_style, names_line))
+        seen_affils: list[str] = []
+        for a in authors:
+            aff = ", ".join(filter(None, [a.get("department", "").strip(), a.get("institution", "").strip()]))
+            if aff and aff not in seen_affils:
+                seen_affils.append(aff)
+        if seen_affils:
+            aff_text = " | ".join(seen_affils)
+            story.append(_safe_rl_paragraph(_rl_escape(aff_text), affil_style, aff_text))
+        corr = next((a for a in authors if a.get("is_corresponding") and a.get("email")), None)
+        if corr:
+            corr_text = f"Corresponding author: {corr['email']}"
+            story.append(_safe_rl_paragraph(_rl_escape(corr_text), affil_style, corr_text))
+
+    target_journal = project.get("target_journal") or project.get("journal_name") or ""
+    if target_journal:
+        sub_txt = f"Prepared for: {target_journal} ({tpl['name']})"
+        story.append(_safe_rl_paragraph(_rl_escape(sub_txt), subtitle_style, sub_txt))
+
+    story.append(Spacer(1, 4))
+    story.append(HRFlowable(width="100%", thickness=0.75, color=colors.HexColor("#CBD5E1"), spaceAfter=10))
+
+    # Sections
+    for idx, sec in enumerate(sections):
+        sec_name = (sec.get("name") or f"Section {idx + 1}").strip()
+        sec_content = (sec.get("content") or "").strip()
+        if sec_name.lower() == "references" and not sec_content and references:
+            continue
+
+        is_abstract = sec_name.lower() == "abstract"
+        prefix_style = tpl["heading_prefix"]
+        if is_abstract:
+            display_heading = "Abstract"
+        elif prefix_style == "roman":
+            roman = ROMAN_NUMERALS[idx] if idx < len(ROMAN_NUMERALS) else str(idx + 1)
+            display_heading = f"{roman}. {sec_name.upper()}"
+        elif prefix_style in ("number", "decimal"):
+            display_heading = f"{idx + 1}. {sec_name}"
+        else:
+            display_heading = sec_name
+
+        story.append(_safe_rl_paragraph(_rl_escape(display_heading), h1_style, display_heading))
+
+        p_style = abstract_style if is_abstract else body_style
+        if not sec_content:
+            story.append(
+                _safe_rl_paragraph(
+                    "<i>[Section content not yet drafted]</i>",
+                    p_style,
+                    "[Section content not yet drafted]",
+                )
+            )
+            continue
+
+        cleaned_html = _clean_token_artifacts(sec_content)
+        soup = bs4.BeautifulSoup(cleaned_html, "html.parser")
+        block_tags = ["p", "h1", "h2", "h3", "h4", "ul", "ol", "blockquote", "table"]
+        elements = soup.find_all(block_tags)
+
+        if not elements:
+            for block in [b.strip() for b in cleaned_html.split("\n\n") if b.strip()]:
+                story.append(_safe_rl_paragraph(_rl_escape(block), p_style, block))
+            continue
+
+        for elem in elements:
+            tag = elem.name.lower()
+            if tag == "p":
+                if elem.find_parent(["li", "blockquote", "td", "th"]):
+                    continue
+                plain = _clean_token_artifacts(elem.get_text().strip())
+                if not plain:
+                    continue
+                markup = _rl_inline_markup(elem)
+                story.append(_safe_rl_paragraph(markup, p_style, plain))
+            elif tag in ("h1", "h2", "h3", "h4"):
+                plain = _clean_token_artifacts(elem.get_text().strip())
+                if plain:
+                    story.append(_safe_rl_paragraph(_rl_escape(plain), subh_style, plain))
+            elif tag in ("ul", "ol"):
+                for li_idx, li in enumerate(elem.find_all("li", recursive=False), 1):
+                    plain = _clean_token_artifacts(li.get_text().strip())
+                    if not plain:
+                        continue
+                    marker = f"{li_idx}." if tag == "ol" else "&bull;"
+                    markup = f"{marker} {_rl_inline_markup(li)}"
+                    story.append(_safe_rl_paragraph(markup, bullet_style, f"- {plain}"))
+            elif tag == "blockquote":
+                plain = _clean_token_artifacts(elem.get_text().strip())
+                if plain:
+                    markup = _rl_inline_markup(elem)
+                    story.append(_safe_rl_paragraph(markup, quote_style, plain))
+            elif tag == "table":
+                rows = elem.find_all("tr")
+                if not rows:
+                    continue
+                max_cols = max((len(r.find_all(["th", "td"])) for r in rows), default=0)
+                if max_cols == 0:
+                    continue
+                table_data = []
+                cell_style = ParagraphStyle(
+                    "TblCell",
+                    fontName=body_font,
+                    fontSize=max(8.0, base_fs - 1.5),
+                    leading=max(10.5, base_fs + 0.5),
+                )
+                header_cell_style = ParagraphStyle(
+                    "TblHeader",
+                    parent=cell_style,
+                    fontName=bold_font,
+                )
+                for r_idx, r in enumerate(rows):
+                    row_cells = []
+                    cells = r.find_all(["th", "td"])
+                    for c_idx in range(max_cols):
+                        if c_idx < len(cells):
+                            c = cells[c_idx]
+                            txt = _clean_token_artifacts(c.get_text().strip())
+                            st = header_cell_style if (c.name == "th" or r_idx == 0) else cell_style
+                            row_cells.append(_safe_rl_paragraph(_rl_escape(txt), st, txt))
+                        else:
+                            row_cells.append("")
+                    table_data.append(row_cells)
+                avail_w = letter[0] - 2 * margin_pts
+                col_w = avail_w / max_cols
+                rl_table = Table(table_data, colWidths=[col_w] * max_cols, repeatRows=1)
+                rl_table.setStyle(TableStyle([
+                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F1F5F9")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 5),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]))
+                story.append(Spacer(1, 4))
+                story.append(rl_table)
+                story.append(Spacer(1, 6))
+
+    # References
+    if references:
+        ref_title = "REFERENCES" if tpl["id"] == "ieee" else "References"
+        if tpl["heading_prefix"] == "roman":
+            roman = ROMAN_NUMERALS[len(sections)] if len(sections) < len(ROMAN_NUMERALS) else "X"
+            ref_title = f"{roman}. REFERENCES"
+        story.append(_safe_rl_paragraph(_rl_escape(ref_title), h1_style, ref_title))
+
+        for ref_idx, ref in enumerate(references):
+            ref_text = (
+                ref.get("formatted_apa")
+                or ref.get("formatted_mla")
+                or ref.get("formatted_vancouver")
+                or ref.get("raw_text")
+                or ref.get("doi")
+                or ""
+            ).strip()
+            ref_text = _clean_token_artifacts(ref_text)
+            if not ref_text:
+                continue
+            if tpl["reference_style"] in ("hanging", "number"):
+                story.append(_safe_rl_paragraph(_rl_escape(ref_text), ref_style, ref_text))
+            else:
+                line = f"<b>[{ref_idx + 1}]</b> {_rl_escape(ref_text)}"
+                story.append(_safe_rl_paragraph(line, ref_style, f"[{ref_idx + 1}] {ref_text}"))
+
+    doc.build(story, onFirstPage=_draw_page_chrome, onLaterPages=_draw_page_chrome)
+    return buf.getvalue()
+
+
+def export_pdf(html_content: str) -> bytes:
+    """Convert HTML string to a PDF and return raw bytes (WeasyPrint or ReportLab fallback)."""
+    if _WEASYPRINT_AVAILABLE:
+        pdf_bytes: bytes = _weasyprint.HTML(string=html_content).write_pdf()
+        return pdf_bytes
+
+    soup = bs4.BeautifulSoup(html_content or "", "html.parser")
+    title = soup.find("h1").get_text().strip() if soup.find("h1") else "Manuscript"
+    sections = []
+    current_name = "Document"
+    current_chunks: list[str] = []
+    for elem in soup.find_all(["h1", "h2", "h3", "p", "li", "blockquote", "table"]):
+        if elem.name == "h1":
+            continue
+        if elem.name == "h2":
+            if current_chunks:
+                sections.append({"name": current_name, "content": "".join(current_chunks)})
+                current_chunks = []
+            current_name = elem.get_text().strip() or "Section"
+        else:
+            current_chunks.append(str(elem))
+    if current_chunks:
+        sections.append({"name": current_name, "content": "".join(current_chunks)})
+    return export_article_pdf({"title": title}, sections, [], template="apa")
 
 
 # ---------------------------------------------------------------------------

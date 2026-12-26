@@ -204,11 +204,21 @@ export default function Editor() {
         setSections(secRes.data || []);
         setReferences(refRes.data || []);
 
-        if (projRes.data?.target_journal) {
+        let parsedProfile = null;
+        const rawProfile = projRes.data?.journal_profile_json;
+        if (rawProfile) {
+          try {
+            parsedProfile = typeof rawProfile === 'string' ? JSON.parse(rawProfile) : rawProfile;
+          } catch {
+            parsedProfile = null;
+          }
+        }
+        if (parsedProfile && Object.keys(parsedProfile).length > 0) {
+          setJournalProfile(parsedProfile);
+        } else if (projRes.data?.journal_name) {
           setJournalProfile({
-            title: projRes.data.target_journal,
-            citation_style: projRes.data.citation_style || 'APA 7th',
-            description: 'Target publication standards and formatting guidelines applied.',
+            journal_name: projRes.data.journal_name,
+            citation_style: 'APA 7th',
           });
         }
       } catch {

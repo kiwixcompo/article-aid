@@ -17,7 +17,7 @@ export const syncInternalReferences = (projectId, text) =>
 
 export const analyzeReferencesRelevance = (
   projectId,
-  { titleOverride = null, strictness = 'recall_first', provider = 'groq', model = 'llama3-8b-8192' } = {}
+  { titleOverride = null, strictness = 'recall_first', provider = 'groq', model = 'openai/gpt-oss-120b' } = {}
 ) =>
   client.post(`/projects/${projectId}/references/analyze-relevance`, {
     title_override: titleOverride || null,
@@ -34,7 +34,7 @@ export const analyzeReferencesRelevanceStream = async (
     titleOverride = null,
     strictness = 'recall_first',
     provider = 'groq',
-    model = 'llama3-8b-8192',
+    model = 'openai/gpt-oss-120b',
   } = {},
   onEvent = null
 ) => {

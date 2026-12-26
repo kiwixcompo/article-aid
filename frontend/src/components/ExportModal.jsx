@@ -32,6 +32,7 @@ function countWords(str) {
 }
 
 const TEMPLATES = [
+  { id: 'researchgate', name: 'ResearchGate Preprint', badge: 'Preprint' },
   { id: 'apa', name: 'APA 7th Edition', badge: 'Standard' },
   { id: 'ieee', name: 'IEEE Transactions', badge: '2-Column' },
   { id: 'nature', name: 'Nature / Springer', badge: 'Decimal' },
@@ -81,6 +82,14 @@ export default function ExportModal({
       setSelectedIds(sections.map((s) => s.id));
     }
   }, [isOpen, initialSelectedSectionId, sections]);
+
+  // ResearchGate target projects start with the ResearchGate preprint template
+  useEffect(() => {
+    if (!isOpen) return;
+    if (project?.journal_name && /^research ?gate$/i.test(String(project.journal_name).trim())) {
+      setSelectedTemplate('researchgate');
+    }
+  }, [isOpen, project?.journal_name]);
 
   if (!isOpen) return null;
 

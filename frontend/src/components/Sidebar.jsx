@@ -11,6 +11,7 @@ import {
   SpellCheck,
   Wand2,
   Bookmark,
+  GraduationCap,
   X,
 } from 'lucide-react';
 import { getProjects } from '../api/projects';
@@ -41,6 +42,12 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
     onCloseMobile?.();
     navigate(path);
   };
+
+  const activeProjectMatch = location.pathname.match(/\/projects\/(\d+)/);
+  const publishProjectId = activeProjectMatch ? activeProjectMatch[1] : projects[0]?.id;
+  const publishPath = publishProjectId ? `/projects/${publishProjectId}/publish` : '/projects/new';
+
+  const isPublishPage = location.pathname.endsWith('/publish') || location.pathname === '/publish';
 
   return (
     <>
@@ -183,6 +190,22 @@ export default function Sidebar({ mobileOpen = false, onCloseMobile }) {
           >
             <SpellCheck size={15} className="shrink-0 text-[#6B6860]" />
             <span className={collapsed ? 'lg:hidden' : ''}>Copy-Editing</span>
+          </Link>
+
+          <Link
+            to={publishPath}
+            onClick={() => onCloseMobile?.()}
+            className={`flex items-center gap-2.5 w-full py-2 rounded-md text-xs font-medium transition-colors px-3 ${
+              collapsed ? 'lg:justify-center lg:px-2' : ''
+            } ${
+              location.pathname === '/publish'
+                ? 'bg-[#E6E2D8] text-[#1C1B18] font-semibold'
+                : 'text-[#545149] hover:bg-[#EAE6DD] hover:text-[#1C1B18]'
+            }`}
+            title="Publish to Google Scholar & ResearchGate"
+          >
+            <GraduationCap size={15} className="shrink-0 text-[#7A1F2B]" />
+            <span className={collapsed ? 'lg:hidden' : ''}>Publish</span>
           </Link>
         </div>
 

@@ -9,6 +9,7 @@ Queries open scholarly APIs:
 
 from __future__ import annotations
 
+import math
 import re
 import xml.etree.ElementTree as ET
 from typing import Any, Optional
@@ -284,6 +285,25 @@ _ACADEMIC_STOPWORDS = {
     "enhancing", "evaluating", "evaluation", "assessment", "role", "among", "between",
     "through", "within", "across", "during", "evidence", "empirical", "practical",
     "method", "methods", "methodology", "model", "models", "application", "applications",
+    "driven", "enabled", "powered", "assisted", "aided", "research", "paper", "papers",
+    "article", "articles", "approach", "approaches",
+}
+
+# Small words that carry no topic meaning in a title.
+_FILLER_WORDS = {
+    "the", "and", "for", "are", "was", "were", "has", "have", "had", "its", "their",
+    "our", "you", "all", "can", "may", "could", "might", "will", "would", "should",
+    "but", "not", "how", "what", "when", "where", "which", "who", "why", "does",
+    "did", "do", "into", "onto", "over", "under", "about", "after", "before", "more",
+    "most", "some", "such", "than", "then", "these", "those", "also", "only", "very",
+    "upon", "among", "via", "per", "use", "used", "uses", "one", "two", "three",
+    "new", "high", "low", "based", "toward", "towards",
+}
+
+# Short acronyms that must be kept even though they are only 2-3 characters long.
+_SHORT_ACRONYMS = {
+    "ai", "ml", "dl", "nlp", "llm", "llms", "iot", "ehr", "emr", "gis", "uav",
+    "vr", "ar", "5g", "6g",
 }
 
 _SYNONYM_GROUPS = [
@@ -302,7 +322,7 @@ _SYNONYM_GROUPS = [
     {"federated", "decentralized", "distributed learning"},
     {"cybersecurity", "security", "intrusion", "vulnerability"},
     {"climate", "environmental", "sustainability", "sustainable", "carbon"},
-    {"education", "learning", "pedagogy", "teaching", "academic", "student", "students"},
+    {"education", "pedagogy", "teaching", "academic", "student", "students"},
 ]
 
 
@@ -321,28 +341,67 @@ def _stem_token(word: str) -> str:
     return w
 
 
+def _meaningful_topic_words(topic_text: str) -> list[str]:
+    """Keep the words that name the topic. Drop filler, stopwords and 1-letter noise."""
+    lower = (topic_text or "").lower()
+    raw_words = re.findall(r"[a-z0-9]+", lower)
+    meaningful = [
+        w for w in raw_words
+        if w not in _ACADEMIC_STOPWORDS
+        and w not in _FILLER_WORDS
+        and (len(w) >= 3 or w in _SHORT_ACRONYMS)
+    ]
+    if not meaningful:
+        meaningful = [w for w in raw_words if len(w) >= 2]
+    if not meaningful:
+        meaningful = raw_words
+    return meaningful
+
+
+def _term_parts(term: str) -> list[str]:
+    return [t for t in re.findall(r"[a-z0-9]+", (term or "").lower()) if t]
+
+
+def _norm_phrase(text: str) -> str:
+    return " ".join(_term_parts(text))
+
+
+def _synonym_term_hits(word: str, stem: str, term: str, topic_norm: str) -> bool:
+    """
+    A synonym matches when it is the word itself, or when the whole synonym phrase
+    appears in the topic. A single word of a multi-word phrase (e.g. "learning" or
+    "health") must not pull in the whole synonym group.
+    """
+    parts = _term_parts(term)
+    if not parts:
+        return False
+    if len(parts) == 1:
+        return parts[0] == word or _stem_token(parts[0]) == stem
+    return word in parts and " ".join(parts) in topic_norm
+
+
 def _expand_topic_terms(topic_text: str) -> tuple[set[str], set[str], list[str]]:
     """
     Extract core tokens, stemmed tokens, and synonym/acronym expansions from a title/query.
     Returns (core_stems, expanded_terms, raw_phrases).
     """
-    lower = (topic_text or "").lower()
-    raw_words = re.findall(r"[a-z0-9\-]{2,}", lower)
-    meaningful = [w for w in raw_words if w not in _ACADEMIC_STOPWORDS and len(w) >= 3]
-    if not meaningful:
-        meaningful = [w for w in raw_words if len(w) >= 2]
+    topic_norm = _norm_phrase(topic_text)
+    meaningful = _meaningful_topic_words(topic_text)
+    meaningful_set = set(meaningful)
 
-    core_stems = {_stem_token(w) for w in meaningful if len(_stem_token(w)) >= 3}
+    core_stems = {
+        _stem_token(w) for w in meaningful
+        if len(_stem_token(w)) >= 3 or w in _SHORT_ACRONYMS
+    }
     expanded_terms: set[str] = set(meaningful) | set(core_stems)
 
     for group in _SYNONYM_GROUPS:
         group_hit = False
         for term in group:
-            if " " in term:
-                if term in lower:
-                    group_hit = True
-                    break
-            elif term in meaningful or _stem_token(term) in core_stems:
+            if _synonym_term_hits("", "", term, topic_norm) or (
+                len(_term_parts(term)) == 1
+                and (term in meaningful_set or _stem_token(term) in core_stems)
+            ):
                 group_hit = True
                 break
         if group_hit:
@@ -354,43 +413,138 @@ def _expand_topic_terms(topic_text: str) -> tuple[set[str], set[str], list[str]]
     return core_stems, expanded_terms, meaningful
 
 
+def _build_topic_concepts(topic_text: str) -> list[dict[str, Any]]:
+    """
+    Turn a title or query into the core concepts the research is about.
+    Each concept holds its stems, synonym stems, and synonym phrases.
+    Concepts that share a synonym (e.g. "AI" and "Artificial Intelligence") are merged.
+    """
+    topic_norm = _norm_phrase(topic_text)
+    words = _meaningful_topic_words(topic_text)
+    concepts: list[dict[str, Any]] = []
+    for word in words:
+        stem = _stem_token(word)
+        if len(stem) < 2:
+            continue
+        if len(stem) < 3 and word not in _SHORT_ACRONYMS:
+            continue
+        stems = {stem}
+        phrases: set[str] = set()
+        for group in _SYNONYM_GROUPS:
+            if not any(
+                _synonym_term_hits(word, stem, term, topic_norm) for term in group
+            ):
+                continue
+            for term in group:
+                if " " in term or "-" in term:
+                    phrases.add(_norm_phrase(term))
+                else:
+                    stems.add(_stem_token(term))
+        merged = False
+        for concept in concepts:
+            if concept["stems"] & stems:
+                concept["stems"] |= stems
+                concept["phrases"] |= phrases
+                merged = True
+                break
+        if not merged:
+            concepts.append({"core": word, "stems": stems, "phrases": phrases})
+    return concepts
+
+
+def _concept_hit(
+    concept: dict[str, Any],
+    text_lower: str,
+    words: set[str],
+    stems: set[str],
+) -> bool:
+    """Check one concept against a text. Accepts word variants and synonym phrases."""
+    for phrase in concept["phrases"]:
+        if phrase and phrase in text_lower:
+            return True
+    for stem in concept["stems"]:
+        if stem in stems or stem in words:
+            return True
+        if len(stem) < 4:
+            continue
+        # Variant forms: diabetes/diabetic, detect/detection, farmer/farmers.
+        for other in stems:
+            if len(other) >= 4 and (other.startswith(stem) or stem.startswith(other)):
+                return True
+    return False
+
+
+def _topic_match_details(paper: dict[str, Any], topic_text: str) -> tuple[int, int, int]:
+    """
+    Score a paper against the core concepts of the research topic.
+    Returns (score, matched_concepts, total_concepts). Title hits weigh more.
+    """
+    concepts = _build_topic_concepts(topic_text)
+    if not concepts:
+        return 1, 1, 1
+
+    title_lower = _norm_phrase(paper.get("title") or "")
+    abstract_lower = _norm_phrase(paper.get("abstract") or "")
+    title_words = set(re.findall(r"[a-z0-9]{2,}", title_lower))
+    abs_words = set(re.findall(r"[a-z0-9]{2,}", abstract_lower))
+    title_stems = {_stem_token(w) for w in title_words}
+    abs_stems = {_stem_token(w) for w in abs_words}
+
+    score = 0
+    matched = 0
+    for concept in concepts:
+        title_hit = _concept_hit(concept, title_lower, title_words, title_stems)
+        abstract_hit = _concept_hit(concept, abstract_lower, abs_words, abs_stems)
+        if title_hit:
+            score += 3
+            matched += 1
+            if abstract_hit:
+                score += 1
+        elif abstract_hit:
+            score += 1
+            matched += 1
+    return score, matched, len(concepts)
+
+
+def _is_topic_match(matched: int, total: int) -> bool:
+    """
+    A paper must cover at least half of the core research concepts, and at least two
+    when the topic has two or more concepts. One shared word is not enough.
+    """
+    if total <= 0:
+        return False
+    if total == 1:
+        return matched >= 1
+    required = max(2, math.ceil(total * 0.5))
+    return matched >= required
+
+
 def _topic_relevance_score(paper: dict[str, Any], topic_text: str) -> int:
     """
     Measure weighted lexical + stem + synonym overlap between a paper's title/abstract
     and the target topic so relevant papers with variant phrasing are never missed.
     """
-    core_stems, expanded_terms, _ = _expand_topic_terms(topic_text)
-    if not core_stems and not expanded_terms:
-        return 1
-
-    title_lower = (paper.get("title") or "").lower()
-    abstract_lower = (paper.get("abstract") or "").lower()
-    title_stems = {_stem_token(w) for w in re.findall(r"[a-z0-9]{2,}", title_lower)}
-    abs_stems = {_stem_token(w) for w in re.findall(r"[a-z0-9]{2,}", abstract_lower)}
-
-    score = 0
-    for term in expanded_terms:
-        if " " in term:
-            if term in title_lower:
-                score += 2
-            elif term in abstract_lower:
-                score += 1
-        else:
-            st = _stem_token(term)
-            if st in title_stems or term in title_stems:
-                score += 2
-            elif st in abs_stems or term in abs_stems:
-                score += 1
+    score, _, _ = _topic_match_details(paper, topic_text)
     return score
 
 
 def _extract_title_query_terms(title: str, page: int = 1) -> str:
     """Build a crisp, domain-dense search query from an article title without filler noise."""
+    words = _meaningful_topic_words(title)
+    selected: list[str] = []
+    seen_stems: set[str] = set()
+    for word in words:
+        stem = _stem_token(word)
+        if stem in seen_stems:
+            continue
+        seen_stems.add(stem)
+        selected.append(word)
+        if len(selected) >= 8:
+            break
+    if selected:
+        return " ".join(selected)
     clean_title = re.sub(r"[:\-\–\—\(\)\[\]\?\"']", " ", title).strip()
-    words = [w for w in clean_title.split() if len(w) > 2]
-    core = [w for w in words if w.lower() not in _ACADEMIC_STOPWORDS]
-    pool = core if len(core) >= 3 else words
-    return " ".join(pool[:6]) if pool else clean_title
+    return clean_title
 
 
 def discover_publication_counts(
@@ -410,62 +564,47 @@ def discover_publication_counts(
     else:
         search_query = _extract_title_query_terms(title)
 
-    def _count_openalex() -> int:
-        params: dict[str, Any] = {
-            "search": search_query,
-            "per-page": 1,
-            "mailto": "articleaid-research@example.com",
-        }
-        if year_from is not None or year_to is not None:
-            yf = year_from if year_from is not None else 1900
-            yt = year_to if year_to is not None else 2100
-            params["filter"] = f"publication_year:{yf}-{yt}"
+    topic_basis = search_query if (query and query.strip()) else title
+
+    # Raw database totals count every weak keyword hit (often thousands of unrelated
+    # papers). Instead, screen the top results from each source and count only the
+    # publications that pass the relevance check for this research.
+    oa_scan, s2_scan, ax_scan = 100, 100, 50
+
+    def _count_relevant(fetch) -> int:
         try:
-            with httpx.Client(timeout=15) as client:
-                resp = client.get("https://api.openalex.org/works", params=params)
-                resp.raise_for_status()
-                return int(resp.json().get("meta", {}).get("count") or 0)
+            papers = fetch()
         except Exception:
             return 0
+        relevant = 0
+        for paper in papers or []:
+            if not isinstance(paper, dict) or "error" in paper or not paper.get("title"):
+                continue
+            _, matched, total = _topic_match_details(paper, topic_basis)
+            if _is_topic_match(matched, total):
+                relevant += 1
+        return relevant
+
+    def _count_openalex() -> int:
+        return _count_relevant(
+            lambda: search_openalex(
+                search_query, limit=oa_scan, page=1, year_from=year_from, year_to=year_to
+            )
+        )
 
     def _count_semantic_scholar() -> int:
-        params: dict[str, Any] = {
-            "query": search_query,
-            "limit": 1,
-            "fields": "title",
-        }
-        if year_from is not None or year_to is not None:
-            yf = str(year_from) if year_from is not None else ""
-            yt = str(year_to) if year_to is not None else ""
-            params["year"] = f"{yf}-{yt}"
-        try:
-            with httpx.Client(timeout=15) as client:
-                resp = client.get("https://api.semanticscholar.org/graph/v1/paper/search", params=params)
-                resp.raise_for_status()
-                return int(resp.json().get("total") or 0)
-        except Exception:
-            return 0
+        return _count_relevant(
+            lambda: search_semantic_scholar(
+                search_query, limit=s2_scan, offset=0, year_from=year_from, year_to=year_to
+            )
+        )
 
     def _count_arxiv() -> int:
-        clean_q = re.sub(r"[^\w\s]", " ", search_query).strip()
-        terms = [w for w in clean_q.split() if len(w) > 1][:6]
-        expr = " AND ".join(f"all:{t}" for t in terms) if terms else f"all:{clean_q}"
-        if year_from is not None or year_to is not None:
-            yf = year_from if year_from is not None else 1991
-            yt = year_to if year_to is not None else 2100
-            expr = f"({expr}) AND submittedDate:[{yf}01010000 TO {yt}12312359]"
-        try:
-            with httpx.Client(timeout=15, follow_redirects=True) as client:
-                resp = client.get(
-                    "https://export.arxiv.org/api/query",
-                    params={"search_query": expr, "max_results": 1},
-                )
-                resp.raise_for_status()
-                root = ET.fromstring(resp.text)
-                el = root.find("{http://a9.com/-/spec/opensearch/1.1/}totalResults")
-                return int(el.text) if (el is not None and el.text) else 0
-        except Exception:
-            return 0
+        return _count_relevant(
+            lambda: search_arxiv(
+                search_query, limit=ax_scan, start=0, year_from=year_from, year_to=year_to
+            )
+        )
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         f_oa = pool.submit(_count_openalex)
@@ -483,6 +622,8 @@ def discover_publication_counts(
         "year_from": year_from,
         "year_to": year_to,
         "has_year_range": has_year_range,
+        "screened": True,
+        "scanned": {"openalex": oa_scan, "semantic_scholar": s2_scan, "arxiv": ax_scan},
         "counts": {
             "openalex": oa_count,
             "semantic_scholar": s2_count,
@@ -518,11 +659,12 @@ def auto_research_topic_detailed(
 
     if query and query.strip():
         search_query = query.strip()
+        topic_basis = search_query
     else:
         search_query = _extract_title_query_terms(title, page=page)
+        topic_basis = title
 
     unique_new_papers: list[dict[str, Any]] = []
-    topic_basis = f"{title} {query or ''}".strip()
 
     current_page = max(1, page)
     pages_scanned = 0
@@ -541,6 +683,7 @@ def auto_research_topic_detailed(
     oa_done = False
     s2_done = False
     ax_done = False
+    stale_pages = 0
 
     while len(unique_new_papers) < effective_limit and pages_scanned < max_attempts:
         if oa_done and s2_done and ax_done:
@@ -600,8 +743,8 @@ def auto_research_topic_detailed(
             if not (paper.get("authors") and (doi or direct_url.startswith("http"))):
                 continue
 
-            rel_score = _topic_relevance_score(paper, topic_basis)
-            if rel_score == 0:
+            rel_score, matched_concepts, total_concepts = _topic_match_details(paper, topic_basis)
+            if not _is_topic_match(matched_concepts, total_concepts):
                 continue
 
             norm_title = re.sub(r"\W+", "", (paper.get("title") or "").lower())
@@ -625,8 +768,12 @@ def auto_research_topic_detailed(
 
         current_page += 1
 
-        # Guard against mocked or stagnant APIs returning identical duplicates across pages
-        if added_this_page == 0 and pages_scanned >= 2:
+        # Stop when pages keep adding nothing relevant (or the APIs repeat themselves)
+        if added_this_page == 0:
+            stale_pages += 1
+        else:
+            stale_pages = 0
+        if (fetch_all and stale_pages >= 3) or (not fetch_all and stale_pages >= 2 and pages_scanned >= 2):
             oa_done = s2_done = ax_done = True
             break
 
@@ -1375,7 +1522,7 @@ def analyze_references_relevance(
     references: list[dict[str, Any]],
     strictness: str = "recall_first",
     provider_name: str = "groq",
-    model_name: str = "llama3-8b-8192",
+    model_name: str = "openai/gpt-oss-120b",
     progress_callback: Any = None,
 ) -> dict[str, Any]:
     """
@@ -1437,14 +1584,14 @@ def analyze_references_relevance(
         except Exception:
             provider = None
 
-    batch_size = 15
+    batch_size = 20
     total_batches = (len(references) + batch_size - 1) // batch_size
     if provider is not None and clean_title:
         _emit({
             "type": "stage",
             "key": "llm",
             "label": "AI semantic review",
-            "detail": f"Reviewing {len(references)} reference(s) with {provider_name} ({model_name}) in {total_batches} batch(es).",
+            "detail": f"Reviewing {len(references)} reference(s) with {provider_name} ({model_name}) in {total_batches} parallel batch(es).",
         })
     else:
         _emit({
@@ -1454,10 +1601,89 @@ def analyze_references_relevance(
             "detail": "AI provider or article title is not available. Using deterministic keyword scoring instead.",
         })
 
-    if provider is not None and clean_title:
-        for i in range(0, len(references), batch_size):
-            batch_no = i // batch_size + 1
-            batch = references[i : i + batch_size]
+    def _parse_score(value: Any) -> int:
+        if isinstance(value, (int, float)):
+            return max(0, min(100, int(value)))
+        m = re.search(r"-?\d+(?:\.\d+)?", str(value or ""))
+        return max(0, min(100, int(float(m.group(0))))) if m else 50
+
+    def _parse_items(raw: Any) -> list[dict[str, Any]]:
+        if not isinstance(raw, str) or not raw.strip():
+            return []
+        text = raw.strip()
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.MULTILINE)
+        text = re.sub(r"```\s*$", "", text, flags=re.MULTILINE).strip()
+        candidates: list[str] = []
+        start, end = text.find("["), text.rfind("]")
+        if start != -1 and end > start:
+            candidates.append(text[start : end + 1])
+        start, end = text.find("{"), text.rfind("}")
+        if start != -1 and end > start:
+            candidates.append(text[start : end + 1])
+        for cand in candidates:
+            try:
+                parsed = json.loads(cand)
+            except Exception:
+                continue
+            if isinstance(parsed, dict):
+                for key in ("results", "evaluations", "references", "items"):
+                    if isinstance(parsed.get(key), list):
+                        parsed = parsed[key]
+                        break
+            if isinstance(parsed, list):
+                items = [it for it in parsed if isinstance(it, dict) and it.get("id") is not None]
+                if items:
+                    return items
+        # Last resort: recover individual JSON objects from noisy prose
+        recovered = []
+        for obj_text in re.findall(r"\{[^{}]*\}", text):
+            try:
+                obj = json.loads(obj_text)
+            except Exception:
+                continue
+            if isinstance(obj, dict) and obj.get("id") is not None:
+                recovered.append(obj)
+        return recovered
+
+    def _build_prompt(batch: list[dict[str, Any]], compact: bool = False) -> str:
+        abs_limit = 180 if compact else 300
+        ref_lines = []
+        for r in batch:
+            abs_snippet = re.sub(r"\s+", " ", (r.get("abstract") or "").strip())
+            if len(abs_snippet) > abs_limit:
+                abs_snippet = abs_snippet[:abs_limit] + "..."
+            title = (r.get("title") or r.get("raw_text") or "Untitled") or "Untitled"
+            title = re.sub(r"\s+", " ", title)[:160]
+            journal = (r.get("journal") or "N/A")[:60]
+            ref_lines.append(
+                f"ID={r['id']} | Title: {title} | Year: {r.get('year') or 'n.d.'} | "
+                f"Journal: {journal} | Citations: {r.get('citation_count', 0)}\n"
+                f"Abstract: {abs_snippet or 'N/A (no abstract metadata stored)'}"
+            )
+        refs_block = "\n\n".join(ref_lines)
+        rule = (
+            "Return a JSON array only. One object for every ID with keys: "
+            "\"id\" (integer), \"relevance_score\" (0-100), "
+            "\"verdict\" (relevant|supporting|irrelevant), "
+            "\"reason\" (one short sentence), \"matched_concepts\" (1-3 short tags, or [] if irrelevant)."
+        )
+        if compact:
+            rule += " Score every ID. Be fast and concise."
+        return (
+            f"Target article title: \"{clean_title}\"\n\n"
+            "You are a strict but recall-first academic peer reviewer. Mark a reference relevant (70-100) "
+            "if it covers the exact topic, synonyms, acronyms, core methods, datasets, benchmarks, theory, "
+            "or domain context needed by the title. Mark it supporting (45-69) if the link is plausible but "
+            "indirect, or if the abstract is missing and the title fits the domain. Mark it irrelevant (0-44) "
+            "only if it clearly belongs to an unrelated field, is a homonym collision, or has no credible link.\n\n"
+            f"References:\n{refs_block}\n\n{rule}"
+        )
+
+    def _evaluate_batch(
+        batch_no: int, batch: list[dict[str, Any]], compact: bool = False
+    ) -> dict[int, dict[str, Any]]:
+        batch_ids = {int(r["id"]) for r in batch}
+        if not compact:
             preview_titles = ", ".join(
                 f"\"{((r.get('title') or r.get('raw_text') or 'Untitled') or 'Untitled')[:55]}\""
                 for r in batch[:3]
@@ -1470,85 +1696,56 @@ def analyze_references_relevance(
                     f"Includes: {preview_titles}{' ...' if len(batch) > 3 else ''}"
                 ),
             })
-            ref_lines = []
-            for r in batch:
-                abs_snippet = (r.get("abstract") or "").strip()
-                if len(abs_snippet) > 450:
-                    abs_snippet = abs_snippet[:450] + "..."
-                authors_str = ", ".join((r.get("authors") or [])[:2]) or "Unknown"
-                ref_lines.append(
-                    f"ID={r['id']} | Title: {r.get('title') or r.get('raw_text') or 'Untitled'} | "
-                    f"Year: {r.get('year') or 'n.d.'} | Journal: {r.get('journal') or 'N/A'} | "
-                    f"Citations: {r.get('citation_count', 0)} | Authors: {authors_str}\n"
-                    f"Abstract: {abs_snippet or 'N/A (no abstract metadata stored)'}"
-                )
-            refs_block = "\n\n".join(ref_lines)
-
-            prompt = f"""You are a Senior Academic Peer Reviewer auditing a reference list for relevance to an article title.
-
-Target Article Title:
-"{clean_title}"
-
-CRITICAL RECALL-FIRST RULE:
-Do NOT miss important references! A paper IS relevant or supporting if it covers:
-- The exact topic, population, or system in the title, OR
-- Synonyms, acronyms, or variant academic terminology for the title's concepts, OR
-- Core methodology, algorithms, evaluation benchmarks, clinical/field protocols, datasets, or foundational theory needed to build or compare the study, OR
-- Regulatory, ethical, or contextual background directly relevant to the target domain.
-
-Mark a paper "irrelevant" ONLY if it clearly belongs to an unrelated field/population, is a homonym collision (e.g., wrong meaning of an ambiguous word), or adds zero credible scholarly connection to the title.
-If a paper has "N/A (no abstract metadata stored)" and its title has a plausible link to the domain/method, mark it "supporting" (45-65) rather than discarding a potentially crucial source.
-
-References to evaluate:
-{refs_block}
-
-For EVERY ID listed above, return a JSON array of objects with:
-- "id": integer ID exactly as given
-- "relevance_score": integer 0-100 (70-100 = relevant, 45-69 = supporting, 0-44 = irrelevant)
-- "verdict": "relevant" | "supporting" | "irrelevant"
-- "reason": 1 concise sentence explaining why this paper is directly relevant, supporting background, or off-topic.
-- "matched_concepts": array of 1-3 short concept tags connecting it to the title (or [] if irrelevant).
-
-Respond with strictly valid JSON array only. No markdown fences or extra text.
-"""
+        scored: dict[int, dict[str, Any]] = {}
+        try:
+            batch_provider = provider
             try:
-                raw = provider.generate(prompt=prompt, model=model_name, stream=False)
-                clean_json = re.sub(r"^```(?:json)?\s*", "", raw.strip(), flags=re.MULTILINE)
-                clean_json = re.sub(r"```\s*$", "", clean_json.strip(), flags=re.MULTILINE).strip()
-                parsed = json.loads(clean_json)
-                if isinstance(parsed, list):
-                    scored_items = []
-                    for item in parsed:
-                        if isinstance(item, dict) and item.get("id") is not None:
-                            try:
-                                rid = int(item["id"])
-                                llm_evaluations[rid] = item
-                                scored_items.append(item)
-                            except (ValueError, TypeError):
-                                continue
-                    if scored_items:
-                        highlights = "; ".join(
-                            f"ID {it.get('id')} -> {str(it.get('verdict') or 'unknown')} ({it.get('relevance_score', '?')}%)"
-                            for it in scored_items[:4]
-                        )
-                        _emit({
-                            "type": "thinking",
-                            "text": (
-                                f"Batch {batch_no}/{total_batches}: AI returned {len(scored_items)} score(s). "
-                                f"{highlights}{' ...' if len(scored_items) > 4 else ''}"
-                            ),
-                        })
-                    else:
-                        _emit({
-                            "type": "thinking",
-                            "text": f"Batch {batch_no}/{total_batches}: AI response had no usable scores. Falling back to keyword scoring for these references.",
-                        })
-                else:
-                    _emit({
-                        "type": "thinking",
-                        "text": f"Batch {batch_no}/{total_batches}: AI response was not a JSON list. Falling back to keyword scoring for these references.",
-                    })
-            except Exception as exc:
+                if provider_cls is not None:
+                    batch_provider = provider_cls()
+            except Exception:
+                batch_provider = provider
+            raw = batch_provider.generate(
+                prompt=_build_prompt(batch, compact=compact),
+                model=model_name,
+                stream=False,
+                temperature=0.0,
+                max_tokens=min(4096, 300 + 100 * len(batch)),
+                system="You score academic references for relevance to a title. Output valid JSON only.",
+            )
+            for item in _parse_items(raw):
+                try:
+                    rid = int(item.get("id"))
+                except (ValueError, TypeError):
+                    continue
+                if rid not in batch_ids:
+                    continue
+                clean_item = dict(item)
+                clean_item["relevance_score"] = _parse_score(item.get("relevance_score"))
+                scored[rid] = clean_item
+            if compact:
+                _emit({
+                    "type": "thinking",
+                    "text": f"Recovery pass: AI scored {len(scored)} missing reference(s).",
+                })
+            elif scored:
+                highlights = "; ".join(
+                    f"ID {rid} -> {str(it.get('verdict') or 'unknown')} ({it.get('relevance_score', '?')}%)"
+                    for rid, it in list(scored.items())[:4]
+                )
+                _emit({
+                    "type": "thinking",
+                    "text": (
+                        f"Batch {batch_no}/{total_batches}: AI returned {len(scored)} score(s). "
+                        f"{highlights}{' ...' if len(scored) > 4 else ''}"
+                    ),
+                })
+            else:
+                _emit({
+                    "type": "thinking",
+                    "text": f"Batch {batch_no}/{total_batches}: AI response had no usable scores. Falling back to keyword scoring for these references.",
+                })
+        except Exception as exc:
+            if not compact:
                 _emit({
                     "type": "thinking",
                     "text": (
@@ -1556,7 +1753,51 @@ Respond with strictly valid JSON array only. No markdown fences or extra text.
                         "Using deterministic keyword scoring for these references."
                     ),
                 })
-                continue
+        return scored
+
+    if provider is not None and clean_title:
+        from concurrent.futures import ThreadPoolExecutor
+
+        batches = [
+            (i // batch_size + 1, references[i : i + batch_size])
+            for i in range(0, len(references), batch_size)
+        ]
+        batch_succeeded = 0
+        if len(batches) <= 1:
+            for batch_no, batch in batches:
+                scored = _evaluate_batch(batch_no, batch)
+                if scored:
+                    batch_succeeded += 1
+                    llm_evaluations.update(scored)
+        else:
+            with ThreadPoolExecutor(max_workers=min(4, len(batches)), thread_name_prefix="ref-cleaner") as pool:
+                for scored in pool.map(
+                    lambda pair: _evaluate_batch(pair[0], pair[1]), batches
+                ):
+                    if scored:
+                        batch_succeeded += 1
+                        llm_evaluations.update(scored)
+
+        # One compact recovery pass for references the AI did not score
+        if batch_succeeded:
+            missing = [r for r in references if r["id"] not in llm_evaluations]
+            if missing:
+                _emit({
+                    "type": "thinking",
+                    "text": f"Recovery pass: asking the AI to score {len(missing)} reference(s) missing from the first pass.",
+                })
+                retry_batches = [
+                    missing[i : i + batch_size]
+                    for i in range(0, len(missing), batch_size)
+                ]
+                if len(retry_batches) == 1:
+                    llm_evaluations.update(_evaluate_batch(1, retry_batches[0], compact=True))
+                else:
+                    with ThreadPoolExecutor(max_workers=min(3, len(retry_batches)), thread_name_prefix="ref-cleaner-retry") as pool:
+                        for scored in pool.map(
+                            lambda b: _evaluate_batch(1, b, compact=True), retry_batches
+                        ):
+                            llm_evaluations.update(scored)
 
     # Reconcile LLM + Lexical Anchors + Recall-Safe Guardrails
     _emit({
@@ -1626,10 +1867,10 @@ Respond with strictly valid JSON array only. No markdown fences or extra text.
 
             matched_concepts = anchor["matched_terms"]
             evaluation_source = "lexical_semantic_fallback"
-            if score >= 65:
+            if score >= 70:
                 verdict = "relevant"
                 reason = f"Strong title/abstract concept overlap ({', '.join(matched_concepts[:3]) or 'core domain terms'})."
-            elif score >= 40:
+            elif score >= 45:
                 verdict = "supporting"
                 reason = (
                     f"Partial or supporting domain overlap ({', '.join(matched_concepts[:3]) or 'adjacent terminology'})."
@@ -1640,9 +1881,13 @@ Respond with strictly valid JSON array only. No markdown fences or extra text.
                 verdict = "irrelevant"
                 reason = "Minimal lexical or conceptual overlap with the target article title."
 
-        # Normalize verdict from final score if LLM omitted/mismatched verdict
-        if verdict not in ("relevant", "supporting", "irrelevant"):
-            verdict = "relevant" if score >= 70 else ("supporting" if score >= 45 else "irrelevant")
+        # Keep the verdict consistent with the final guarded score
+        if score >= 70:
+            verdict = "relevant"
+        elif score >= 45:
+            verdict = "supporting"
+        else:
+            verdict = "irrelevant"
 
         # Determine recommended_action based on strictness and citation protection
         if is_cited:

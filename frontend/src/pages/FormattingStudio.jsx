@@ -31,6 +31,7 @@ import { exportDocx, exportMarkdown } from '../api/export';
 import PlainSummaryModal from '../components/PlainSummaryModal';
 import AuthorsModal from '../components/AuthorsModal';
 import ExportModal from '../components/ExportModal';
+import { isResearchGateTarget } from '../data/researchGateFormat';
 
 // Known Academic Journal Templates
 const TEMPLATES = [
@@ -77,6 +78,17 @@ const TEMPLATES = [
     columns: 2,
     accentColor: '#0085CA',
     lineSpacing: 'tight',
+  },
+  {
+    id: 'researchgate',
+    name: 'ResearchGate Preprint',
+    org: 'ResearchGate',
+    badge: '1-Column • Preprint Upload',
+    desc: 'ResearchGate upload format: centered title block, author and affiliation line, one-paragraph abstract, keywords, main sections, and APA 7th references.',
+    font: 'sans',
+    columns: 1,
+    accentColor: '#00A39A',
+    lineSpacing: 'normal',
   },
   {
     id: 'apa',
@@ -164,6 +176,9 @@ export default function FormattingStudio() {
         setProject(projRes.data);
         setSections(secRes.data || []);
         setReferences(refRes.data || []);
+        if (isResearchGateTarget(projRes.data?.journal_name)) {
+          setActiveTemplateId('researchgate');
+        }
       })
       .catch(() => {
         setError('Failed to load manuscript for Formatting Studio.');

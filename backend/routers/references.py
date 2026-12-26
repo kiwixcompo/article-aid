@@ -29,7 +29,7 @@ class AnalyzeRelevanceRequest(BaseModel):
     title_override: Optional[str] = None
     strictness: str = "recall_first"  # "recall_first" | "balanced" | "strict"
     provider: str = "groq"
-    model: str = "llama3-8b-8192"
+    model: str = "openai/gpt-oss-120b"
 
 
 class CleanBatchRequest(BaseModel):

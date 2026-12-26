@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from database import create_tables
-from routers import projects, sections, references, llm, journal, drafting, research, export, quality, humanize, grammar, topics
+from routers import projects, sections, references, llm, journal, drafting, research, export, quality, humanize, grammar, topics, publish
 
 
 @asynccontextmanager
@@ -53,6 +53,7 @@ app.include_router(journal.router, prefix=API_PREFIX)
 app.include_router(drafting.router, prefix=API_PREFIX)
 app.include_router(research.router, prefix=API_PREFIX)
 app.include_router(export.router, prefix=API_PREFIX)
+app.include_router(publish.router, prefix=API_PREFIX)
 app.include_router(quality.router, prefix=API_PREFIX)
 app.include_router(humanize.router, prefix=API_PREFIX)
 app.include_router(grammar.router, prefix=API_PREFIX)

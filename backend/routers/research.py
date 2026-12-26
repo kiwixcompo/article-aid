@@ -268,6 +268,8 @@ async def discover_publication_count(req: DiscoverCountRequest, db: AsyncSession
         f"Found {total:,} publications matching \"{discovery['search_query']}\"{range_label} "
         f"(OpenAlex: {counts['openalex']:,}, Semantic Scholar: {counts['semantic_scholar']:,}, arXiv: {counts['arxiv']:,})."
     )
+    if discovery.get("screened"):
+        announcement += " Only works closely related to your research title were counted."
 
     return {
         "project_id": req.project_id,

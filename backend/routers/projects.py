@@ -16,6 +16,11 @@ from schemas.project import ProjectCreate, ProjectUpdate, ProjectRead
 from services.plain_summary_service import PlainSummaryService
 from services.article_cleaner_service import ArticleCleanerService
 from services.humanize_progress import start_humanize_job
+from services.publication_targets import (
+    RESEARCHGATE_URL,
+    apply_target_profile,
+    is_researchgate,
+)
 
 DEFAULT_SECTIONS = [
     {"name": "Abstract", "word_limit": 250},
@@ -41,21 +46,28 @@ async def create_project(payload: ProjectCreate, db: AsyncSession = Depends(get_
         except Exception:
             profile = {}
 
+    if is_researchgate(payload.journal_name):
+        profile = apply_target_profile(payload.journal_name, profile)
+
     if (payload.author_name or payload.author_affiliation) and not profile.get("authors"):
         profile["authors"] = [{
             "name": payload.author_name or "Primary Author",
             "department": payload.author_affiliation or "",
-            "institution": "",
-            "email": "",
+            "institution": payload.author_institution or "",
+            "email": payload.author_email or "",
             "is_corresponding": True,
         }]
         profile["author_name"] = payload.author_name or "Primary Author"
         profile["department"] = payload.author_affiliation or ""
 
+    journal_url = payload.journal_url
+    if is_researchgate(payload.journal_name) and not journal_url:
+        journal_url = RESEARCHGATE_URL
+
     project_dict = {
         "title": payload.title,
         "journal_name": payload.journal_name,
-        "journal_url": payload.journal_url,
+        "journal_url": journal_url,
         "journal_profile_json": json.dumps(profile) if profile else payload.journal_profile_json,
     }
     project = Project(**project_dict)
@@ -118,6 +130,18 @@ async def update_project(
     update_data = payload.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(project, field, value)
+    if is_researchgate(project.journal_name):
+        parsed_profile = {}
+        if project.journal_profile_json:
+            try:
+                parsed_profile = json.loads(project.journal_profile_json)
+            except Exception:
+                parsed_profile = {}
+        project.journal_profile_json = json.dumps(
+            apply_target_profile(project.journal_name, parsed_profile)
+        )
+        if not project.journal_url:
+            project.journal_url = RESEARCHGATE_URL
     await db.commit()
     await db.refresh(project)
     return project

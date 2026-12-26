@@ -43,7 +43,7 @@ export default function ReferencePanel({
   projectTitle,
   currentEditorText = '',
   provider = 'groq',
-  model = 'llama3-8b-8192',
+  model = 'openai/gpt-oss-120b',
   onClose,
   onInsertCitation,
   onReferencesChange,
@@ -880,13 +880,13 @@ export default function ReferencePanel({
                 </p>
                 <div className="flex flex-wrap gap-1.5 text-[10px]">
                   <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 font-medium">
-                    OpenAlex: {(discoverySummary.counts?.openalex ?? 0).toLocaleString()}
+                    OpenAlex relevant: {(discoverySummary.counts?.openalex ?? 0).toLocaleString()}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-800 font-medium">
-                    Semantic Scholar: {(discoverySummary.counts?.semantic_scholar ?? 0).toLocaleString()}
+                    Semantic Scholar relevant: {(discoverySummary.counts?.semantic_scholar ?? 0).toLocaleString()}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-medium">
-                    arXiv: {(discoverySummary.counts?.arxiv ?? 0).toLocaleString()}
+                    arXiv relevant: {(discoverySummary.counts?.arxiv ?? 0).toLocaleString()}
                   </span>
                   {discoverySummary.already_saved_count > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 font-medium">

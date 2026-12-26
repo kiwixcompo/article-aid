@@ -167,37 +167,20 @@ async def export_docx(req: ExportRequest, db: AsyncSession = Depends(get_db)):
 @router.post("/pdf")
 async def export_pdf(req: ExportRequest, db: AsyncSession = Depends(get_db)):
     """
-    Return a PDF download for the given project.
-    Renders the article as HTML internally, then converts via weasyprint.
-    Returns 501 if weasyprint is not available.
+    Return a publication-grade PDF download for the given project.
+    Uses ReportLab natively (zero external system binary dependencies).
     """
     project, sections, references = await _fetch_project_data(
         req.project_id, db, req.section_ids, req.include_references
     )
 
-    # Build a simple HTML representation
-    md_text = export_service.export_markdown(project, sections, references)
-    html_lines: list[str] = [
-        "<!DOCTYPE html><html><head>",
-        "<meta charset='utf-8'>",
-        "<style>body{font-family:\"Times New Roman\",serif;font-size:12pt;margin:2cm;}"
-        "h1{font-size:18pt;}h2{font-size:14pt;}</style>",
-        "</head><body>",
-    ]
-    for line in md_text.splitlines():
-        if line.startswith("# "):
-            html_lines.append(f"<h1>{line[2:]}</h1>")
-        elif line.startswith("## "):
-            html_lines.append(f"<h2>{line[3:]}</h2>")
-        elif line.startswith("- "):
-            html_lines.append(f"<li>{line[2:]}</li>")
-        elif line.strip():
-            html_lines.append(f"<p>{line}</p>")
-    html_lines.append("</body></html>")
-    html_content = "\n".join(html_lines)
-
     try:
-        pdf_bytes = export_service.export_pdf(html_content)
+        pdf_bytes = export_service.export_article_pdf(
+            project=project,
+            sections=sections,
+            references=references,
+            template=req.template,
+        )
     except ImportError as exc:
         raise HTTPException(status_code=501, detail=str(exc))
     except Exception as exc:

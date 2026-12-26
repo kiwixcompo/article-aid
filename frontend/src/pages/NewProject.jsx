@@ -45,6 +45,7 @@ import { saveTopic, updateSavedTopic } from '../api/topics';
 import ProviderSelector from '../components/ProviderSelector';
 import JournalProfileCard from '../components/JournalProfileCard';
 import { JOURNAL_CATEGORIES } from '../data/journalCatalog';
+import { RESEARCHGATE_PROFILE, isResearchGateTarget } from '../data/researchGateFormat';
 
 const DEFAULT_SECTIONS = [
   { name: 'Abstract', word_limit: 250 },
@@ -79,6 +80,9 @@ export default function NewProject() {
   const [lookupError, setLookupError] = useState('');
   const [customSections, setCustomSections] = useState(DEFAULT_SECTIONS);
   const [error, setError] = useState('');
+
+  // Publication Target Chooser: '' (choose first) | 'journal' | 'researchgate'
+  const [publicationTarget, setPublicationTarget] = useState('');
 
   // Keyword-to-Title Idea State
   const [keywordInput, setKeywordInput] = useState('');
@@ -179,6 +183,32 @@ export default function NewProject() {
           word_limit: s.word_limit || 0,
         }))
       );
+    }
+  };
+
+  const chooseTarget = (target) => {
+    setPublicationTarget(target);
+    setLookupError('');
+    if (target === 'researchgate') {
+      setForm((f) => ({
+        ...f,
+        journal_name: RESEARCHGATE_PROFILE.journal_name,
+        journal_url: RESEARCHGATE_PROFILE.journal_url,
+      }));
+      setSelectedJournalCategory('');
+      setSelectedJournalSubcategory('');
+      setSelectedJournalId('');
+      setJournalProfile(RESEARCHGATE_PROFILE);
+      setCustomSections(
+        RESEARCHGATE_PROFILE.sections.map((s) => ({
+          name: s.name,
+          word_limit: s.word_limit || 0,
+        }))
+      );
+    } else {
+      setForm((f) => ({ ...f, journal_name: '', journal_url: '' }));
+      setJournalProfile(null);
+      setCustomSections(DEFAULT_SECTIONS);
     }
   };
 
@@ -638,6 +668,61 @@ export default function NewProject() {
     );
   }
 
+  // Publication Target Chooser — shown first when New Manuscript is clicked
+  if (!publicationTarget) {
+    return (
+      <div className="p-4 sm:p-6 md:p-8 max-w-3xl mx-auto space-y-6">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.12em] font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-full mb-2">
+            <Sparkles size={12} /> New Manuscript
+          </span>
+          <h1 className="font-editorial text-xl sm:text-2xl lg:text-[28px] font-bold text-[#1C1B18] leading-snug">
+            Where will you publish this manuscript?
+          </h1>
+          <p className="text-gray-500 text-xs sm:text-sm mt-1">
+            Pick the target first. The headings, formatting, and export steps then follow that target.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button
+            type="button"
+            onClick={() => chooseTarget('journal')}
+            className="p-5 rounded-2xl border border-indigo-200 bg-white hover:border-indigo-400 hover:bg-indigo-50/40 text-left transition shadow-sm space-y-2"
+          >
+            <div className="flex items-center gap-2 text-indigo-800">
+              <BookOpen size={18} className="text-indigo-600" />
+              <span className="font-bold text-sm">Academic Journal</span>
+            </div>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Submit to a peer-reviewed journal. Choose or search the journal, then write under its section headings and citation style.
+            </p>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700">
+              Choose a journal <ArrowRight size={12} />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => chooseTarget('researchgate')}
+            className="p-5 rounded-2xl border border-teal-200 bg-white hover:border-teal-400 hover:bg-teal-50/40 text-left transition shadow-sm space-y-2"
+          >
+            <div className="flex items-center gap-2 text-teal-800">
+              <Globe size={18} className="text-teal-600" />
+              <span className="font-bold text-sm">ResearchGate</span>
+            </div>
+            <p className="text-xs text-gray-600 leading-relaxed">
+              Post a full-text preprint on ResearchGate. The app applies the ResearchGate upload format: title, authors, one-paragraph abstract, keywords, main sections, and APA references.
+            </p>
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700">
+              Use ResearchGate format <ArrowRight size={12} />
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // Initial Input Step
   return (
     <div className="p-4 sm:p-6 md:p-8 max-w-3xl mx-auto space-y-6">
@@ -651,6 +736,30 @@ export default function NewProject() {
         <p className="text-gray-500 text-xs sm:text-sm mt-1">
           Provide your working title or generate publication-grade titles from keywords. The system will autonomously conduct literature research across open academic registries with direct article links.
         </p>
+      </div>
+
+      {/* Chosen publication target */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-gray-200 rounded-xl px-4 py-2.5 text-xs">
+        <span className="flex items-center gap-2 text-gray-700">
+          {publicationTarget === 'researchgate' ? (
+            <Globe size={14} className="text-teal-600" />
+          ) : (
+            <BookOpen size={14} className="text-indigo-600" />
+          )}
+          <span>
+            Publication Target:{' '}
+            <strong>
+              {publicationTarget === 'researchgate' ? 'ResearchGate Preprint' : 'Academic Journal'}
+            </strong>
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => setPublicationTarget('')}
+          className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+        >
+          Change target
+        </button>
       </div>
 
       {/* KEYWORD TITLE IDEAS GENERATOR */}
@@ -1655,7 +1764,8 @@ export default function NewProject() {
           </p>
         </div>
 
-        {/* Journal lookup */}
+        {/* Journal lookup — only for journal target */}
+        {publicationTarget === 'journal' && (
         <div id="journal-target-section" className="paper-sheet rounded-lg p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
             <div>
@@ -1842,6 +1952,39 @@ export default function NewProject() {
           {lookupError && <p className="text-amber-600 text-xs">{lookupError}</p>}
           {journalProfile && <JournalProfileCard profile={journalProfile} />}
         </div>
+        )}
+
+        {/* ResearchGate upload format — applied automatically */}
+        {publicationTarget === 'researchgate' && (
+          <div className="paper-sheet rounded-lg p-5 space-y-3">
+            <div className="flex items-start gap-2">
+              <Globe size={16} className="text-teal-600 mt-0.5 shrink-0" />
+              <div>
+                <h2 className="font-semibold text-gray-800 text-sm">
+                  ResearchGate Upload Format (Applied Automatically)
+                </h2>
+                <p className="text-xs text-gray-500">
+                  These are the fields ResearchGate asks for when you upload a full-text preprint.
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-gray-700">
+              <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                <strong>Title + Authors:</strong> full names, affiliations, and the email of the corresponding author.
+              </div>
+              <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                <strong>Abstract:</strong> one paragraph, up to 300 words, no headings.
+              </div>
+              <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                <strong>Keywords:</strong> 3 to 6 keywords.
+              </div>
+              <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+                <strong>References:</strong> APA 7th style list.
+              </div>
+            </div>
+            <JournalProfileCard profile={journalProfile} />
+          </div>
+        )}
 
         {/* Author & Department Information */}
         <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-3">
@@ -1942,7 +2085,9 @@ export default function NewProject() {
           className="w-full flex items-center justify-center gap-2 bg-[#7A1F2B] hover:bg-[#611722] text-white font-medium py-3 rounded-lg transition-all text-sm"
         >
           <ArrowRight size={16} />
-          {journalProfile || form.journal_name
+          {isResearchGateTarget(form.journal_name)
+            ? 'Open ResearchGate Headings & Collect References →'
+            : journalProfile || form.journal_name
             ? 'Open Journal Headings & Collect References →'
             : 'Next: Choose Target Journal →'}
         </button>

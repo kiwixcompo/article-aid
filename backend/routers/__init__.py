@@ -1,4 +1,4 @@
-from routers import projects, sections, references, llm, journal, drafting, research, export, quality
+from routers import projects, sections, references, llm, journal, drafting, research, export, quality, publish
 
 __all__ = [
     "projects",
@@ -10,5 +10,6 @@ __all__ = [
     "research",
     "export",
     "quality",
+    "publish",
 ]
 

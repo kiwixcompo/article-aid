@@ -46,6 +46,10 @@ DOAJ_API_BASE = "https://doaj.org/api/search/journals"
 async def lookup_journal(
     url: Optional[str] = None, name: Optional[str] = None
 ) -> dict:
+    from services.publication_targets import is_researchgate, researchgate_profile
+
+    if (name and is_researchgate(name)) or (url and "researchgate.net" in url.lower()):
+        return researchgate_profile()
     if url:
         return await _from_url(url)
     if name:

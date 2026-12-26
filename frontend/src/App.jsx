@@ -12,6 +12,7 @@ import ProviderSettings from './pages/ProviderSettings';
 import ThesisExtractor from './pages/ThesisExtractor';
 import JournalFinder from './pages/JournalFinder';
 import SavedTopics from './pages/SavedTopics';
+import Publish from './pages/Publish';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="/humanizer" element={<Humanizer />} />
             <Route path="/grammar" element={<GrammarChecker />} />
             <Route path="/settings" element={<ProviderSettings />} />
+            <Route path="/projects/:id/publish" element={<Publish />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
